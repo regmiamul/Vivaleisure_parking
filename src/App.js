@@ -10,6 +10,7 @@ import Login from './components/Login';
 import UserManagement from './components/UserManagement';
 import ReimbursementManager from './components/ReimbursementManager';
 import { exportExcelWithTotals } from './utils/excelGenerator';
+import './App.css';
 
 const App = () => {
   const [user, setUser] = useState(null);
@@ -25,6 +26,7 @@ const App = () => {
   const [manualCost, setManualCost] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editCost, setEditCost] = useState('');
+  const [facingMode, setFacingMode] = useState('environment'); // 'environment' = back camera, 'user' = front camera
   const webcamRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -488,196 +490,114 @@ const App = () => {
     return <Login onLogin={handleLogin} />;
   }
 
+  const handleHome = () => {
+    setShowReimbursements(false);
+    setShowUserManagement(false);
+  };
+
   return (
-    <div style={{
-      fontFamily: 'Arial, sans-serif',
-      padding: '20px',
-      maxWidth: '1200px',
-      margin: '0 auto',
-      backgroundColor: '#f5f5f5',
-      minHeight: '100vh',
-    }}>
-      {/* Header with User Info */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '20px',
-        padding: '15px',
-        backgroundColor: '#fff',
-        borderRadius: '8px',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-      }}>
-        <h1 style={{
-          margin: 0,
-          color: '#1976d2',
-          fontSize: '28px',
-          fontWeight: 'bold',
-        }}>
-          Vivaleisure Parking Receipt Scanner
-        </h1>
-        <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-          <span style={{ color: '#666' }}>
-            {user.name} ({user.role})
-          </span>
-          <button
-            onClick={() => setShowReimbursements(!showReimbursements)}
-            style={{
-              padding: '8px 16px',
-              backgroundColor: '#9c27b0',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: '600',
-            }}
-          >
-            💰 Reimbursements
-          </button>
-          {authService.isAdmin() && (
+    <div className="App">
+      <div className="app-container">
+        {/* Header with Navigation */}
+        <div className="app-header">
+          <div className="app-header-top">
+            <h1 className="app-title">
+              <span className="app-title-icon">🚗</span>
+              Vivaleisure Parking
+            </h1>
+            <div className="user-info">
+              <span className="user-name">{user.name}</span>
+              <span className="user-badge">{user.role}</span>
+            </div>
+          </div>
+          
+          {/* Navigation Menu */}
+          <div className="nav-menu">
             <button
-              onClick={() => setShowUserManagement(!showUserManagement)}
-              style={{
-                padding: '8px 16px',
-                backgroundColor: '#ff9800',
-                color: 'white',
-                border: 'none',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontWeight: '600',
-              }}
+              onClick={handleHome}
+              className="nav-button nav-button-home"
             >
-              👥 Manage Users
+              🏠 Home
             </button>
-          )}
-          <button
-            onClick={handleLogout}
-            style={{
-              padding: '8px 16px',
-              backgroundColor: '#e53935',
-        color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: '600',
-            }}
-          >
-            Logout
-          </button>
+            <button
+              onClick={() => {
+                setShowReimbursements(!showReimbursements);
+                setShowUserManagement(false);
+              }}
+              className="nav-button nav-button-reimbursements"
+            >
+              💰 Reimbursements
+            </button>
+            {authService.isAdmin() && (
+              <button
+                onClick={() => {
+                  setShowUserManagement(!showUserManagement);
+                  setShowReimbursements(false);
+                }}
+                className="nav-button nav-button-users"
+              >
+                👥 Users
+              </button>
+            )}
+            <button
+              onClick={handleLogout}
+              className="nav-button nav-button-logout"
+            >
+              🚪 Logout
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Reimbursement Manager */}
-      {showReimbursements && (
-        <div style={{ marginBottom: '30px' }}>
-          <ReimbursementManager userId={user.id} userName={user.name} />
-        </div>
-      )}
+        {/* Reimbursement Manager */}
+        {showReimbursements && (
+          <div className="card">
+            <ReimbursementManager userId={user.id} userName={user.name} />
+          </div>
+        )}
 
-      {/* User Management (Admin Only) */}
-      {showUserManagement && authService.isAdmin() && (
-        <div style={{ marginBottom: '30px' }}>
-          <UserManagement />
-        </div>
-      )}
+        {/* User Management (Admin Only) */}
+        {showUserManagement && authService.isAdmin() && (
+          <div className="card">
+            <UserManagement />
+          </div>
+        )}
 
-      {/* Hide ticket scanning if showing reimbursements */}
-      {!showReimbursements && !showUserManagement && (
-        <div>
+        {/* Hide ticket scanning if showing reimbursements */}
+        {!showReimbursements && !showUserManagement && (
+          <div>
 
-      {/* Action Buttons */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
-        gap: '15px',
-        marginBottom: '30px',
-        maxWidth: '900px',
-        margin: '0 auto 30px',
-      }}>
-        <button onClick={handleCameraScan} style={{
-          ...buttonStyle,
-          backgroundColor: '#2196f3',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>📷</span>
-          <span>Camera Scan</span>
-        </button>
+            {/* Action Buttons */}
+            <div className="action-buttons">
+              <button onClick={handleCameraScan} className="action-button action-button-primary">
+                <span className="action-button-icon">📷</span>
+                <span>Camera Scan</span>
+              </button>
 
-        <button onClick={handleUploadFile} style={{
-          ...buttonStyle,
-          backgroundColor: '#2196f3',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>🖼️</span>
-          <span>Upload File</span>
-        </button>
+              <button onClick={handleUploadFile} className="action-button action-button-primary">
+                <span className="action-button-icon">🖼️</span>
+                <span>Upload File</span>
+              </button>
 
-        <button onClick={handleManualEntry} style={{
-          ...buttonStyle,
-          backgroundColor: '#2196f3',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>✏️</span>
-          <span>Manual Entry</span>
-        </button>
+              <button onClick={handleManualEntry} className="action-button action-button-primary">
+                <span className="action-button-icon">✏️</span>
+                <span>Manual Entry</span>
+              </button>
 
-        <button onClick={handleImportExcel} style={{
-          ...buttonStyle,
-          backgroundColor: '#2196f3',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>📊</span>
-          <span>Import Excel</span>
-        </button>
+              <button onClick={handleImportExcel} className="action-button action-button-primary">
+                <span className="action-button-icon">📊</span>
+                <span>Import Excel</span>
+              </button>
 
-        <button onClick={exportToExcel} style={{
-          ...buttonStyle,
-          backgroundColor: '#4caf50',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>📤</span>
-          <span>Export Excel</span>
-        </button>
+              <button onClick={exportToExcel} className="action-button action-button-success">
+                <span className="action-button-icon">📤</span>
+                <span>Export Excel</span>
+              </button>
 
-        <button onClick={clearData} style={{
-          ...buttonStyle,
-          backgroundColor: '#e53935',
-          padding: '15px 20px',
-          fontSize: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          <span style={{ fontSize: '24px' }}>🗑️</span>
-          <span>Clear All</span>
-        </button>
-      </div>
+              <button onClick={clearData} className="action-button action-button-danger">
+                <span className="action-button-icon">🗑️</span>
+                <span>Clear All</span>
+              </button>
+            </div>
 
       {/* Hidden file input */}
         <input
@@ -689,404 +609,291 @@ const App = () => {
         style={{ display: 'none' }}
       />
 
-      {/* Camera View */}
-      {showCamera && (
-        <div style={{
-          textAlign: 'center',
-          marginBottom: '30px',
-          padding: '20px',
-          backgroundColor: '#fff',
-          borderRadius: '8px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-        }}>
-          <div style={{
-            backgroundColor: '#fff3cd',
-            border: '1px solid #ffc107',
-            borderRadius: '8px',
-            padding: '15px',
-            marginBottom: '20px',
-            textAlign: 'left',
-          }}>
-            <strong>📸 Photo Tips for Best Results:</strong>
-            <ul style={{ margin: '10px 0 0 20px', fontSize: '14px' }}>
-              <li>Hold camera steady 8-12 inches from receipt</li>
-              <li>Ensure receipt is flat and fully visible</li>
-              <li>Use good lighting (avoid shadows)</li>
-              <li>Make sure text is clear and not blurry</li>
-              <li>Align receipt edges with camera frame</li>
-            </ul>
-          </div>
-          <Webcam
-            audio={false}
-            ref={webcamRef}
-            screenshotFormat="image/jpeg"
-            imageSmoothing={true}
-            style={{
-              width: '100%',
-              maxWidth: '640px',
-              borderRadius: '8px',
-              marginBottom: '15px',
-              border: '3px solid #1976d2',
-            }}
-          />
-          <div>
-            <button onClick={capture} style={{
-              ...buttonStyle,
-              backgroundColor: '#4caf50',
-              marginRight: '10px',
-              padding: '12px 24px',
-            }}>
-              📸 Capture Photo
-            </button>
-            <button onClick={() => setShowCamera(false)} style={{
-              ...buttonStyle,
-              backgroundColor: '#757575',
-              padding: '12px 24px',
-            }}>
-              ❌ Cancel
-            </button>
-          </div>
-        </div>
-      )}
+            {/* Camera View */}
+            {showCamera && (
+              <div className="camera-container">
+                <div className="camera-tips">
+                  <strong>📸 Photo Tips for Best Results:</strong>
+                  <ul>
+                    <li>Hold camera steady 8-12 inches from receipt</li>
+                    <li>Ensure receipt is flat and fully visible</li>
+                    <li>Use good lighting (avoid shadows)</li>
+                    <li>Make sure text is clear and not blurry</li>
+                    <li>Align receipt edges with camera frame</li>
+                  </ul>
+                </div>
+                <div className="webcam-wrapper">
+                  <Webcam
+                    audio={false}
+                    ref={webcamRef}
+                    screenshotFormat="image/jpeg"
+                    imageSmoothing={true}
+                    videoConstraints={{
+                      facingMode: facingMode,
+                      width: { ideal: 1280 },
+                      height: { ideal: 720 }
+                    }}
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      display: 'block',
+                    }}
+                  />
+                </div>
+                <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    onClick={() => setFacingMode(facingMode === 'environment' ? 'user' : 'environment')}
+                    className="btn btn-secondary"
+                  >
+                    {facingMode === 'environment' ? '📷 Switch to Front Camera' : '📷 Switch to Back Camera'}
+                  </button>
+                </div>
+                <div className="camera-controls">
+                  <button onClick={capture} className="camera-button camera-button-capture">
+                    📸 Capture Photo
+                  </button>
+                  <button onClick={() => setShowCamera(false)} className="camera-button camera-button-cancel">
+                    ❌ Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
-      {/* Manual Entry Form */}
-      {showManualEntry && (
-        <div style={{
-          marginBottom: '30px',
-          padding: '20px',
-          backgroundColor: '#fff',
-          borderRadius: '8px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-          maxWidth: '500px',
-          margin: '0 auto 30px',
-        }}>
-          <h3 style={{ marginTop: 0, marginBottom: '15px' }}>Manual Entry</h3>
-          <div style={{ marginBottom: '15px' }}>
-            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>
-              Date:
-            </label>
-            <input
-              type="text"
-              value={manualDate}
-              onChange={(e) => setManualDate(e.target.value)}
-              placeholder="MM/DD/YYYY"
-              style={{
-                width: '100%',
-                padding: '8px',
-                fontSize: '16px',
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-              }}
-            />
-          </div>
-          <div style={{ marginBottom: '15px' }}>
-            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>
-              Cost:
-            </label>
-            <input
-              type="text"
-              value={manualCost}
-              onChange={(e) => setManualCost(e.target.value)}
-              placeholder="$0.00"
-              style={{
-                width: '100%',
-                padding: '8px',
-                fontSize: '16px',
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-              }}
-            />
-          </div>
-          <div>
-            <button onClick={saveManualEntry} style={{
-              ...buttonStyle,
-              backgroundColor: '#4caf50',
-              marginRight: '10px',
-            }}>
-              Save
-            </button>
-            <button onClick={() => {
-              setShowManualEntry(false);
-              setManualDate('');
-              setManualCost('');
-            }} style={{
-              ...buttonStyle,
-              backgroundColor: '#757575',
-            }}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+            {/* Manual Entry Form */}
+            {showManualEntry && (
+              <div className="card" style={{ maxWidth: '500px', margin: '0 auto 20px' }}>
+                <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#667eea' }}>Manual Entry</h3>
+                <div className="form-group">
+                  <label className="form-label">Date:</label>
+                  <input
+                    type="text"
+                    value={manualDate}
+                    onChange={(e) => setManualDate(e.target.value)}
+                    placeholder="MM/DD/YYYY"
+                    className="form-input"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Cost:</label>
+                  <input
+                    type="text"
+                    value={manualCost}
+                    onChange={(e) => setManualCost(e.target.value)}
+                    placeholder="$0.00"
+                    className="form-input"
+                  />
+                </div>
+                <div className="form-actions">
+                  <button onClick={saveManualEntry} className="btn btn-primary">
+                    Save
+                  </button>
+                  <button onClick={() => {
+                    setShowManualEntry(false);
+                    setManualDate('');
+                    setManualCost('');
+                  }} className="btn btn-secondary">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
-      {/* Scanning Indicator */}
-      {scanning && (
-        <div style={{
-          textAlign: 'center',
-          padding: '20px',
-          marginBottom: '30px',
-          backgroundColor: '#fff',
-          borderRadius: '8px',
-        }}>
-          <p style={{ fontSize: '18px', color: '#1976d2', margin: 0 }}>
-            🔄 Processing image with OCR... Please wait.
-          </p>
-          <p style={{ fontSize: '14px', color: '#666', marginTop: '10px' }}>
-            This may take 10-30 seconds depending on image quality
-          </p>
-      </div>
-      )}
+            {/* Scanning Indicator */}
+            {scanning && (
+              <div className="card">
+                <div className="loading">
+                  <div className="spinner"></div>
+                  <p>🔄 Processing image with OCR... Please wait.</p>
+                  <p style={{ fontSize: '14px', opacity: 0.8 }}>
+                    This may take 10-30 seconds depending on image quality
+                  </p>
+                </div>
+              </div>
+            )}
 
-      {/* Edit Modal */}
-      {showEditModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-        }}>
-          <div style={{
-            backgroundColor: '#fff',
-            borderRadius: '8px',
-            padding: '30px',
-            maxWidth: '500px',
-            width: '90%',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
-          }}>
-            <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#e53935' }}>
-              ⚠️ Review & Edit Extracted Data
-            </h3>
-            <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
-              Please verify and correct the extracted information:
-            </p>
-            <div style={{ marginBottom: '15px' }}>
-              <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>
-                Date:
-              </label>
-              <input
-                type="text"
-                value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
-                placeholder="MM/DD/YYYY HH:MM"
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  fontSize: '16px',
-                  border: '2px solid #ddd',
-                  borderRadius: '4px',
-                }}
-              />
-            </div>
-            <div style={{ marginBottom: '20px' }}>
-              <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>
-                Cost:
-              </label>
-              <input
-                type="text"
-                value={editCost}
-                onChange={(e) => setEditCost(e.target.value)}
-                placeholder="$0.00"
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  fontSize: '16px',
-                  border: '2px solid #ddd',
-                  borderRadius: '4px',
-                }}
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button onClick={saveEdit} style={{
-                ...buttonStyle,
-                backgroundColor: '#4caf50',
-                padding: '12px 24px',
-                flex: 1,
-              }}>
-                ✓ Save
-        </button>
-              <button onClick={() => {
+            {/* Edit Modal */}
+            {showEditModal && (
+              <div className="modal-overlay" onClick={() => {
                 setShowEditModal(false);
                 setEditingIndex(null);
                 setEditDate('');
                 setEditCost('');
-              }} style={{
-                ...buttonStyle,
-                backgroundColor: '#757575',
-                padding: '12px 24px',
-                flex: 1,
               }}>
-                Cancel
-        </button>
-      </div>
-          </div>
-        </div>
-      )}
-
-
-      {/* Scanned Receipts Section */}
-      <div style={{
-        backgroundColor: '#fff',
-        borderRadius: '8px',
-        padding: '20px',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-        marginBottom: '30px',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{
-            margin: 0,
-            fontSize: '24px',
-            fontWeight: 'bold',
-          }}>
-            Scanned Receipts ({data.length})
-          </h2>
-        </div>
-        {data.length === 0 ? (
-          <p style={{
-            textAlign: 'center',
-            color: '#999',
-            fontSize: '16px',
-            padding: '40px',
-          }}>
-            No receipts scanned yet
-          </p>
-        ) : (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-            gap: '20px',
-          }}>
-          {data.map((entry, index) => (
-              <div key={index} style={{
-                border: entry.needsReview ? '2px solid #ff9800' : '1px solid #ddd',
-                borderRadius: '8px',
-                padding: '15px',
-                backgroundColor: entry.needsReview ? '#fff3cd' : '#f9f9f9',
-                position: 'relative',
-              }}>
-                {entry.needsReview && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '10px',
-                    right: '10px',
-                    backgroundColor: '#ff9800',
-                    color: '#fff',
-                    padding: '4px 8px',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                  }}>
-                    ⚠️ Review
+                <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                  <div className="modal-header">
+                    <h3 className="modal-title">⚠️ Review & Edit Extracted Data</h3>
+                    <button className="modal-close" onClick={() => {
+                      setShowEditModal(false);
+                      setEditingIndex(null);
+                      setEditDate('');
+                      setEditCost('');
+                    }}>×</button>
                   </div>
-                )}
-                {entry.image_url && (
-                  <img
-                    src={entry.image_url}
-                    alt="receipt"
-                    style={{
-                      width: '100%',
-                      borderRadius: '4px',
-                      marginBottom: '10px',
-                      cursor: 'pointer',
-                    }}
-                    onClick={() => window.open(entry.image_url, '_blank')}
-                    onError={(e) => {
-                      // Fallback to base64 if URL fails
-                      if (entry.image_base64) {
-                        e.target.src = entry.image_base64;
-                      }
-                    }}
-                  />
-                )}
-                <div style={{ fontSize: '14px' }}>
-                  <div style={{ marginBottom: '5px' }}>
-                    <strong>Date:</strong> {entry.date}
+                  <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
+                    Please verify and correct the extracted information:
+                  </p>
+                  <div className="form-group">
+                    <label className="form-label">Date:</label>
+                    <input
+                      type="text"
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      placeholder="MM/DD/YYYY HH:MM"
+                      className="form-input"
+                    />
                   </div>
-                  <div style={{ marginBottom: '10px' }}>
-                    <strong>Cost:</strong> ${entry.cost}
+                  <div className="form-group">
+                    <label className="form-label">Cost:</label>
+                    <input
+                      type="text"
+                      value={editCost}
+                      onChange={(e) => setEditCost(e.target.value)}
+                      placeholder="$0.00"
+                      className="form-input"
+                    />
                   </div>
-                  {entry.confidence && (
-                    <div style={{ fontSize: '12px', color: '#666', marginBottom: '10px' }}>
-                      Confidence: {Math.round(entry.confidence)}%
-                    </div>
-                  )}
-                  {!entry.is_finalized && (
-                    <button
-                      onClick={() => handleEdit(index)}
-                      style={{
-                        ...buttonStyle,
-                        backgroundColor: '#2196f3',
-                        padding: '6px 12px',
-                        fontSize: '12px',
-                        width: '100%',
-                      }}
-                    >
-                      ✏️ Edit
+                  <div className="form-actions">
+                    <button onClick={saveEdit} className="btn btn-primary">
+                      ✓ Save
                     </button>
-                  )}
-                  {entry.is_finalized && (
-                    <div style={{ fontSize: '12px', color: '#4caf50', fontWeight: 'bold' }}>
-                      ✓ Finalized
-                    </div>
-                  )}
+                    <button onClick={() => {
+                      setShowEditModal(false);
+                      setEditingIndex(null);
+                      setEditDate('');
+                      setEditCost('');
+                    }} className="btn btn-secondary">
+                      Cancel
+                    </button>
+                  </div>
                 </div>
               </div>
-            ))}
+            )}
+
+
+            {/* Scanned Receipts Section */}
+            <div className="card">
+              <h2 style={{
+                margin: '0 0 20px 0',
+                fontSize: '24px',
+                fontWeight: 'bold',
+                color: '#667eea',
+              }}>
+                Scanned Receipts ({data.length})
+              </h2>
+              {data.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon">📄</div>
+                  <div className="empty-state-text">No receipts scanned yet</div>
+                </div>
+              ) : (
+                <div className="tickets-list">
+                  {data.map((entry, index) => (
+                    <div key={entry.id || index} className="ticket-card">
+                      {entry.image_url && (
+                        <img
+                          src={entry.image_url}
+                          alt="receipt"
+                          style={{
+                            width: '80px',
+                            height: '80px',
+                            objectFit: 'cover',
+                            borderRadius: '8px',
+                            marginRight: '15px',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => window.open(entry.image_url, '_blank')}
+                          onError={(e) => {
+                            if (entry.image_base64) {
+                              e.target.src = entry.image_base64;
+                            }
+                          }}
+                        />
+                      )}
+                      <div className="ticket-info">
+                        <div className="ticket-date">{entry.date}</div>
+                        <div className="ticket-cost">${entry.cost}</div>
+                        {entry.needsReview && (
+                          <span style={{
+                            display: 'inline-block',
+                            backgroundColor: '#ff9800',
+                            color: '#fff',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            marginTop: '5px',
+                            fontWeight: 'bold',
+                          }}>
+                            ⚠️ Review Needed
+                          </span>
+                        )}
+                        {entry.is_finalized && (
+                          <span style={{
+                            display: 'inline-block',
+                            backgroundColor: '#4caf50',
+                            color: '#fff',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            marginTop: '5px',
+                            fontWeight: 'bold',
+                          }}>
+                            ✓ Finalized
+                          </span>
+                        )}
+                      </div>
+                      {!entry.is_finalized && (
+                        <div className="ticket-actions">
+                          <button
+                            onClick={() => handleEdit(index)}
+                            className="ticket-button ticket-button-edit"
+                          >
+                            ✏️ Edit
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Mobile Tips Section */}
+            <div className="card" style={{
+              background: 'linear-gradient(135deg, #ffeaa7 0%, #fdcb6e 100%)',
+            }}>
+              <h3 style={{
+                marginTop: 0,
+                marginBottom: '15px',
+                fontSize: '20px',
+                fontWeight: 'bold',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                color: '#2d3436',
+              }}>
+                <span>📱</span>
+                Mobile Tips:
+              </h3>
+              <ul style={{
+                margin: 0,
+                paddingLeft: '20px',
+                fontSize: '16px',
+                lineHeight: '1.8',
+                color: '#2d3436',
+              }}>
+                <li><strong>Distance:</strong> Hold phone steady 8-12 inches from receipt</li>
+                <li><strong>Lighting:</strong> Ensure good, even lighting (avoid shadows and glare)</li>
+                <li><strong>Position:</strong> Keep receipt flat and fully visible in frame</li>
+                <li><strong>Focus:</strong> Wait for camera to focus - text should be sharp and clear</li>
+                <li><strong>Angle:</strong> Take photo straight-on, not at an angle</li>
+                <li><strong>Quality:</strong> Higher resolution photos work better</li>
+              </ul>
+            </div>
           </div>
         )}
       </div>
-
-      {/* Mobile Tips Section */}
-      <div style={{
-        backgroundColor: '#e3f2fd',
-        borderRadius: '8px',
-        padding: '20px',
-        marginTop: '30px',
-      }}>
-        <h3 style={{
-          marginTop: 0,
-          marginBottom: '15px',
-          fontSize: '20px',
-          fontWeight: 'bold',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-        }}>
-          <span>📱</span>
-          Mobile Tips:
-        </h3>
-        <ul style={{
-          margin: 0,
-          paddingLeft: '20px',
-          fontSize: '16px',
-          lineHeight: '1.8',
-        }}>
-          <li><strong>Distance:</strong> Hold phone steady 8-12 inches from receipt</li>
-          <li><strong>Lighting:</strong> Ensure good, even lighting (avoid shadows and glare)</li>
-          <li><strong>Position:</strong> Keep receipt flat and fully visible in frame</li>
-          <li><strong>Focus:</strong> Wait for camera to focus - text should be sharp and clear</li>
-          <li><strong>Angle:</strong> Take photo straight-on, not at an angle</li>
-          <li><strong>Quality:</strong> Higher resolution photos work better</li>
-        </ul>
-      </div>
-        </div>
-      )}
     </div>
   );
-};
-
-const buttonStyle = {
-  border: 'none',
-  borderRadius: '8px',
-  cursor: 'pointer',
-  color: '#fff',
-  fontWeight: 'bold',
-  transition: 'opacity 0.2s',
 };
 
 export default App;
