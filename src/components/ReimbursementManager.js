@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from 'react';
 import reimbursementService from '../services/reimbursementService';
 import ticketService from '../services/ticketService';
-import authService from '../services/authService';
 import './ReimbursementManager.css';
 
 const ReimbursementManager = ({ userId, userName }) => {

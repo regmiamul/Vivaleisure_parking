@@ -2,8 +2,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Tesseract from 'tesseract.js';
-import { saveAs } from 'file-saver';
-import ExcelJS from 'exceljs';
 import Webcam from 'react-webcam';
 import * as XLSX from 'xlsx';
 import authService from './services/authService';
@@ -109,17 +107,17 @@ const App = () => {
   const extractDate = (text) => {
     const datePatterns = [
       // Receipt date patterns: DD/MM/YY HH:MM or MM/DD/YY HH:MM
-      /(?:receipt|date|issued)[\s:]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:receipt|date|issued)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
       // Entry date patterns
-      /(?:entry|entered)[\s:]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:entry|entered)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
       // Exit date patterns
-      /(?:exit|exited)[\s:]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:exit|exited)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
       // Transaction date
-      /(?:transaction|trans)[\s:]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:transaction|trans)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
       // General date patterns with time
-      /(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\s+(\d{1,2}:\d{2}(?::\d{2})?)/,
+      /(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s+(\d{1,2}:\d{2}(?::\d{2})?)/,
       // Date without time (prioritize recent dates)
-      /(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/,
+      /(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/,
     ];
 
     for (const pattern of datePatterns) {
@@ -361,12 +359,6 @@ const App = () => {
       return d1 - d2;
     });
 
-    const newData = [...data, ...sorted].sort((a, b) => {
-      const d1 = new Date(a.date);
-      const d2 = new Date(b.date);
-      return d1 - d2;
-    });
-
     // Save each ticket to Supabase
     for (const entry of sorted) {
       const result = await ticketService.createTicket(entry);
@@ -390,11 +382,6 @@ const App = () => {
         cost: manualCost.startsWith('$') ? manualCost : `$${manualCost}`,
         image: ''
       };
-      const newData = [...data, entry].sort((a, b) => {
-        const d1 = new Date(a.date);
-        const d2 = new Date(b.date);
-        return d1 - d2;
-      });
       // Update ticket in Supabase
       const ticket = data[editingIndex];
       const result = await ticketService.updateTicket(ticket.id, {
@@ -437,12 +424,6 @@ const App = () => {
           image: row.Image || row.image || ''
         }));
 
-        const newData = [...data, ...importedData].sort((a, b) => {
-          const d1 = new Date(a.date);
-          const d2 = new Date(b.date);
-          return d1 - d2;
-        });
-
         // Import tickets to Supabase
         for (const entry of importedData) {
           if (entry.date && entry.cost) {
@@ -481,13 +462,6 @@ const App = () => {
 
   const saveEdit = async () => {
     if (editingIndex !== null && editDate && editCost) {
-      const newData = [...data];
-      newData[editingIndex] = {
-        ...newData[editingIndex],
-        date: editDate,
-        cost: editCost.startsWith('$') ? editCost : `$${editCost}`,
-        needsReview: false
-      };
       // Update ticket in Supabase
       const ticket = data[editingIndex];
       const result = await ticketService.updateTicket(ticket.id, {
