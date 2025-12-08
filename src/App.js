@@ -317,7 +317,7 @@ const App = () => {
       
       setScanning(false);
     }
-  }, [data]);
+  }, [data, processImage]);
 
   const handleUploadFile = () => {
     fileInputRef.current?.click();
