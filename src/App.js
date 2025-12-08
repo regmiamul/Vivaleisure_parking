@@ -27,6 +27,8 @@ const App = () => {
   const [editDate, setEditDate] = useState('');
   const [editCost, setEditCost] = useState('');
   const [facingMode, setFacingMode] = useState('environment'); // 'environment' = back camera, 'user' = front camera
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewData, setReviewData] = useState(null); // { date, cost, image, rawText, confidence }
   const webcamRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -290,36 +292,19 @@ const App = () => {
       // Compress image further for storage
       entry.image = await compressImage(compressedImage, 600, 0.6);
       
-      // Save to Supabase
-      const result = await ticketService.createTicket(entry);
-      if (result.success) {
-        await loadTickets();
-        
-        // Show edit modal if data needs review
-        if (entry.needsReview) {
-          // Reload tickets to get the new one, then find its index
-          const ticketsResult = await ticketService.getUserTickets();
-          if (ticketsResult.success && ticketsResult.tickets.length > 0) {
-            const newTicket = ticketsResult.tickets.find(t => 
-              t.date === entry.date && parseFloat(t.cost) === parseFloat(entry.cost.replace('$', ''))
-            );
-            if (newTicket) {
-              const index = ticketsResult.tickets.findIndex(t => t.id === newTicket.id);
-              setEditingIndex(index);
-              setEditDate(entry.date);
-              setEditCost(entry.cost);
-              setShowEditModal(true);
-            }
-          }
-        }
-      } else {
-        alert('Error saving ticket: ' + result.error);
-        return;
-      }
-      
+      // Show review modal instead of immediately saving
+      setReviewData({
+        date: entry.date,
+        cost: entry.cost,
+        image: entry.image,
+        rawText: entry.rawText || '',
+        confidence: entry.confidence || 0,
+        needsReview: entry.needsReview || false
+      });
+      setShowReviewModal(true);
       setScanning(false);
     }
-  }, [data, processImage]);
+  }, [processImage, compressImage]);
 
   const handleUploadFile = () => {
     fileInputRef.current?.click();
@@ -458,7 +443,9 @@ const App = () => {
     const entry = data[index];
     setEditingIndex(index);
     setEditDate(entry.date);
-    setEditCost(entry.cost);
+    // Ensure cost is displayed correctly (it's stored as number in DB)
+    const costValue = typeof entry.cost === 'number' ? entry.cost.toString() : entry.cost.replace('$', '');
+    setEditCost(costValue);
     setShowEditModal(true);
   };
 
@@ -466,23 +453,65 @@ const App = () => {
     if (editingIndex !== null && editDate && editCost) {
       // Update ticket in Supabase
       const ticket = data[editingIndex];
+      // Ensure cost is a number (remove $ if present)
+      const costValue = editCost.toString().replace('$', '').trim();
       const result = await ticketService.updateTicket(ticket.id, {
         date: editDate,
-        cost: editCost.startsWith('$') ? editCost : `$${editCost}`,
+        cost: parseFloat(costValue) || 0,
         needs_review: false
       });
       
       if (result.success) {
         await loadTickets();
         setShowEditModal(false);
+        setEditingIndex(null);
+        setEditDate('');
+        setEditCost('');
       } else {
         alert('Error updating ticket: ' + result.error);
         return;
       }
-      setEditingIndex(null);
-      setEditDate('');
-      setEditCost('');
     }
+  };
+
+  // Save reviewed ticket after photo capture
+  const saveReviewedTicket = async () => {
+    if (!reviewData || !reviewData.date || !reviewData.cost) {
+      alert('Please enter both date and cost');
+      return;
+    }
+
+    // Format cost properly (ensure it's a string with $ if needed)
+    let costValue = reviewData.cost.toString().replace('$', '').trim();
+    if (!costValue) {
+      alert('Please enter a valid cost');
+      return;
+    }
+
+    const entry = {
+      date: reviewData.date,
+      cost: costValue.startsWith('$') ? costValue : `$${costValue}`,
+      image: reviewData.image,
+      rawText: reviewData.rawText || '',
+      confidence: reviewData.confidence || 0,
+      needsReview: reviewData.needsReview || false
+    };
+
+    const result = await ticketService.createTicket(entry);
+    if (result.success) {
+      await loadTickets();
+      setShowReviewModal(false);
+      setReviewData(null);
+    } else {
+      alert('Error saving ticket: ' + result.error);
+    }
+  };
+
+  // Retake photo
+  const retakePhoto = () => {
+    setShowReviewModal(false);
+    setReviewData(null);
+    setShowCamera(true);
   };
 
   // Show login if not authenticated
@@ -711,6 +740,93 @@ const App = () => {
               </div>
             )}
 
+            {/* Review Modal - After Photo Capture */}
+            {showReviewModal && reviewData && (
+              <div className="modal-overlay" onClick={(e) => {
+                // Don't close on overlay click - require explicit action
+                e.stopPropagation();
+              }}>
+                <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+                  <div className="modal-header">
+                    <h3 className="modal-title">📸 Review Scanned Receipt</h3>
+                    <button className="modal-close" onClick={retakePhoto}>×</button>
+                  </div>
+                  <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
+                    Please verify the scanned information. You can edit if needed, then save or retake the photo.
+                  </p>
+                  
+                  {/* Preview Image */}
+                  {reviewData.image && (
+                    <div style={{ marginBottom: '20px', textAlign: 'center' }}>
+                      <img
+                        src={reviewData.image}
+                        alt="Captured receipt"
+                        style={{
+                          maxWidth: '100%',
+                          maxHeight: '300px',
+                          borderRadius: '8px',
+                          border: '2px solid #e0e0e0',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label className="form-label">Date:</label>
+                    <input
+                      type="text"
+                      value={reviewData.date}
+                      onChange={(e) => setReviewData({ ...reviewData, date: e.target.value })}
+                      placeholder="MM/DD/YYYY HH:MM"
+                      className="form-input"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Cost:</label>
+                    <input
+                      type="text"
+                      value={reviewData.cost ? (reviewData.cost.toString().replace('$', '')) : ''}
+                      onChange={(e) => {
+                        let value = e.target.value;
+                        // Remove $ if user types it, we'll add it back
+                        value = value.replace('$', '').trim();
+                        setReviewData({ ...reviewData, cost: value });
+                      }}
+                      placeholder="0.00"
+                      className="form-input"
+                    />
+                  </div>
+                  
+                  {reviewData.confidence > 0 && (
+                    <div style={{ 
+                      marginBottom: '15px', 
+                      padding: '10px', 
+                      backgroundColor: reviewData.confidence > 70 ? '#e8f5e9' : '#fff3cd',
+                      borderRadius: '8px',
+                      fontSize: '14px',
+                      color: '#333'
+                    }}>
+                      <strong>OCR Confidence:</strong> {Math.round(reviewData.confidence)}%
+                      {reviewData.confidence < 70 && (
+                        <span style={{ display: 'block', marginTop: '5px', fontSize: '12px' }}>
+                          ⚠️ Low confidence - please verify the extracted data
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="form-actions" style={{ marginTop: '25px' }}>
+                    <button onClick={saveReviewedTicket} className="btn btn-primary" style={{ flex: 1 }}>
+                      ✓ Save Ticket
+                    </button>
+                    <button onClick={retakePhoto} className="btn btn-secondary" style={{ flex: 1 }}>
+                      📷 Retake Photo
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Edit Modal */}
             {showEditModal && (
               <div className="modal-overlay" onClick={() => {
@@ -748,7 +864,7 @@ const App = () => {
                       type="text"
                       value={editCost}
                       onChange={(e) => setEditCost(e.target.value)}
-                      placeholder="$0.00"
+                      placeholder="0.00"
                       className="form-input"
                     />
                   </div>
@@ -811,7 +927,7 @@ const App = () => {
                       )}
                       <div className="ticket-info">
                         <div className="ticket-date">{entry.date}</div>
-                        <div className="ticket-cost">${entry.cost}</div>
+                        <div className="ticket-cost">${typeof entry.cost === 'number' ? entry.cost.toFixed(2) : entry.cost}</div>
                         {entry.needsReview && (
                           <span style={{
                             display: 'inline-block',
