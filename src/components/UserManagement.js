@@ -10,6 +10,7 @@ const UserManagement = () => {
   const [formData, setFormData] = useState({
     email: '',
     name: '',
+    username: '',
     password: '',
     role: 'user'
   });
@@ -35,7 +36,7 @@ const UserManagement = () => {
     setSuccess('');
 
     if (!formData.email || !formData.name || !formData.password) {
-      setError('Please fill in all fields');
+      setError('Please fill in all required fields');
       return;
     }
 
@@ -43,12 +44,13 @@ const UserManagement = () => {
       formData.email,
       formData.name,
       formData.password,
-      formData.role
+      formData.role,
+      formData.username || null // Username is optional, will be generated from email if not provided
     );
 
     if (result.success) {
       setSuccess('User created successfully!');
-      setFormData({ email: '', name: '', password: '', role: 'user' });
+      setFormData({ email: '', name: '', username: '', password: '', role: 'user' });
       setShowAddUser(false);
       loadUsers();
     } else {
@@ -130,6 +132,19 @@ const UserManagement = () => {
 
             <div className="form-row">
               <div className="form-group">
+                <label>Username (optional)</label>
+                <input
+                  type="text"
+                  value={formData.username}
+                  onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                  placeholder="Leave empty to auto-generate from email"
+                />
+                <small>If left empty, username will be generated from email</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
                 <label>Password</label>
                 <input
                   type="password"
@@ -160,7 +175,7 @@ const UserManagement = () => {
                 className="cancel-button"
                 onClick={() => {
                   setShowAddUser(false);
-                  setFormData({ email: '', name: '', password: '', role: 'user' });
+                  setFormData({ email: '', name: '', username: '', password: '', role: 'user' });
                   setError('');
                   setSuccess('');
                 }}
@@ -178,6 +193,7 @@ const UserManagement = () => {
             <tr>
               <th>Name</th>
               <th>Email</th>
+              <th>Username</th>
               <th>Role</th>
               <th>Status</th>
               <th>Created</th>
@@ -187,13 +203,14 @@ const UserManagement = () => {
           <tbody>
             {users.length === 0 ? (
               <tr>
-                <td colSpan="6" className="no-data">No users found</td>
+                <td colSpan="7" className="no-data">No users found</td>
               </tr>
             ) : (
               users.map((user) => (
                 <tr key={user.id}>
                   <td>{user.name}</td>
                   <td>{user.email}</td>
+                  <td>{user.username || 'N/A'}</td>
                   <td>
                     <span className={`role-badge ${user.role}`}>
                       {user.role}
