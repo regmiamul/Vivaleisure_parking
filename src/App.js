@@ -260,7 +260,7 @@ const App = () => {
     return 'Not found';
   };
 
-  // Validate date is reasonable (allow past dates, no year restrictions)
+  // Validate date format only - allow ANY past date, no restrictions
   const isValidDate = (dateString) => {
     try {
       const parts = dateString.split(/[\/\-\.\s]/);
@@ -275,26 +275,37 @@ const App = () => {
         year = year < 50 ? 2000 + year : 1900 + year;
       }
       
-      // Basic validation
+      // Basic format validation only
       if (month < 1 || month > 12) return false;
       if (day < 1 || day > 31) return false;
-      // Allow dates from 2000 to 2100 (removed strict 2020-2030 restriction)
-      if (year < 2000 || year > 2100) return false;
       
+      // Very wide year range to allow old tickets (1900-2100)
+      if (year < 1900 || year > 2100) return false;
+      
+      // Check if the date is actually valid (e.g., not Feb 30)
       const date = new Date(year, month - 1, day);
       const isValid = date.getFullYear() === year && 
                       date.getMonth() === month - 1 && 
                       date.getDate() === day;
       
-      // Only reject dates more than 1 day in the future
-      if (isValid) {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(23, 59, 59, 999);
-        return date <= tomorrow; // Allow all past dates and today/tomorrow
+      if (!isValid) return false;
+      
+      // For past dates: allow ANY date before today (no restrictions)
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const checkDate = new Date(year, month - 1, day);
+      checkDate.setHours(0, 0, 0, 0);
+      
+      // If date is in the past, always allow it
+      if (checkDate < today) {
+        return true;
       }
       
-      return false;
+      // For today and future dates: allow up to 1 day in the future
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(23, 59, 59, 999);
+      return checkDate <= tomorrow;
     } catch {
       return false;
     }

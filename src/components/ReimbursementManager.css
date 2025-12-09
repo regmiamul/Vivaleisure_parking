@@ -248,6 +248,27 @@
   background-color: #1976d2;
 }
 
+.delete-link {
+  padding: 8px 16px;
+  background-color: #e53935;
+  color: white;
+  text-decoration: none;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: background-color 0.3s;
+  cursor: pointer;
+  border: none;
+}
+
+.delete-link:hover:not(:disabled) {
+  background-color: #c62828;
+}
+
+.delete-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .no-data {
   text-align: center;
   color: #999;

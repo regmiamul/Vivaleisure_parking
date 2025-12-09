@@ -38,6 +38,27 @@ const ReimbursementManager = ({ userId, userName }) => {
     setLoading(false);
   };
 
+  const handleDeleteReimbursement = async (reimbursementId) => {
+    if (!window.confirm('Are you sure you want to delete this reimbursement? This will un-finalize all linked tickets and cannot be undone.')) {
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
+    const result = await reimbursementService.deleteReimbursement(reimbursementId);
+    
+    if (result.success) {
+      setSuccess('Reimbursement deleted successfully. Tickets have been un-finalized.');
+      await loadData();
+    } else {
+      setError(result.error || 'Failed to delete reimbursement');
+    }
+
+    setLoading(false);
+  };
+
   const handleFinalize = async (e) => {
     e.preventDefault();
     setError('');
@@ -271,6 +292,13 @@ const ReimbursementManager = ({ userId, userName }) => {
                       📊 Excel
                     </a>
                   )}
+                  <button
+                    onClick={() => handleDeleteReimbursement(reimb.id)}
+                    className="delete-link"
+                    disabled={loading}
+                  >
+                    🗑️ Delete
+                  </button>
                 </div>
               </div>
             ))}

@@ -277,6 +277,76 @@ class ReimbursementService {
       return { success: false, error: error.message };
     }
   }
+
+  // Delete reimbursement and un-finalize tickets
+  async deleteReimbursement(reimbursementId) {
+    try {
+      const user = authService.getCurrentUser();
+      if (!user) {
+        return { success: false, error: 'Not authenticated' };
+      }
+
+      // Get reimbursement details first
+      const detailsResult = await this.getReimbursementDetails(reimbursementId);
+      if (!detailsResult.success) {
+        return { success: false, error: detailsResult.error };
+      }
+
+      const reimbursement = detailsResult.reimbursement;
+      const tickets = detailsResult.tickets;
+
+      // Check access (user can only delete their own, admin can delete any)
+      if (!authService.isAdmin() && reimbursement.user_id !== user.id) {
+        return { success: false, error: 'Unauthorized' };
+      }
+
+      // Un-finalize all linked tickets
+      if (tickets.length > 0) {
+        const ticketIds = tickets.map(t => t.id);
+        const { error: updateError } = await supabase
+          .from(TABLES.TICKETS)
+          .update({ is_finalized: false })
+          .in('id', ticketIds);
+
+        if (updateError) {
+          console.error('Error un-finalizing tickets:', updateError);
+          // Continue with deletion even if un-finalizing fails
+        }
+      }
+
+      // Delete PDF and Excel files from storage (optional cleanup)
+      try {
+        if (reimbursement.pdf_url) {
+          const pdfPath = reimbursement.pdf_url.split('/').slice(-2).join('/'); // Get userId/filename
+          await supabase.storage
+            .from(STORAGE_BUCKETS.REIMBURSEMENT_PDFS)
+            .remove([pdfPath]);
+        }
+        if (reimbursement.excel_url) {
+          const excelPath = reimbursement.excel_url.split('/').slice(-2).join('/'); // Get userId/filename
+          await supabase.storage
+            .from(STORAGE_BUCKETS.REIMBURSEMENT_EXCEL)
+            .remove([excelPath]);
+        }
+      } catch (storageError) {
+        console.warn('Error deleting storage files (continuing):', storageError);
+        // Continue with deletion even if storage cleanup fails
+      }
+
+      // Delete reimbursement (cascade will delete reimbursement_tickets links)
+      const { error: deleteError } = await supabase
+        .from(TABLES.REIMBURSEMENTS)
+        .delete()
+        .eq('id', reimbursementId);
+
+      if (deleteError) throw deleteError;
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error deleting reimbursement:', error);
+      return { success: false, error: error.message };
+    }
+  }
 }
 
 export default new ReimbursementService();
