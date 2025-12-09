@@ -108,20 +108,20 @@ const App = () => {
     }
   };
 
-  // Robust date extraction with multiple patterns
+  // Robust date extraction - focus only on date, ignore time
   const extractDate = (text) => {
     const datePatterns = [
-      // Receipt date patterns: DD/MM/YY HH:MM or MM/DD/YY HH:MM
-      /(?:receipt|date|issued)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      // Receipt date patterns: extract only date part, ignore time
+      /(?:receipt|date|issued)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/i,
       // Entry date patterns
-      /(?:entry|entered)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:entry|entered)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/i,
       // Exit date patterns
-      /(?:exit|exited)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
+      /(?:exit|exited)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/i,
       // Transaction date
-      /(?:transaction|trans)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s*(\d{1,2}:\d{2})?/i,
-      // General date patterns with time
-      /(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\s+(\d{1,2}:\d{2}(?::\d{2})?)/,
-      // Date without time (prioritize recent dates)
+      /(?:transaction|trans)[\s:]*(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/i,
+      // General date patterns (extract date before any time)
+      /(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})(?:\s|$)/,
+      // Date without time
       /(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})/,
     ];
 
@@ -129,25 +129,24 @@ const App = () => {
       const match = text.match(pattern);
       if (match) {
         const datePart = match[1] || match[0];
-        const timePart = match[2] || '';
         
-        // Normalize date format
-        let normalizedDate = datePart.trim();
-        if (timePart) {
-          normalizedDate += ` ${timePart.trim()}`;
-        }
+        // Extract only date part, remove any trailing time
+        let normalizedDate = datePart.trim().split(/\s+/)[0]; // Take only first part (date)
         
-        // Validate date is reasonable (not too old or future)
+        // Validate date format (no time included)
         if (isValidDate(normalizedDate)) {
           return normalizedDate;
         }
       }
     }
 
-    // Fallback: find any date-like pattern
+    // Fallback: find any date-like pattern (without time)
     const fallbackMatch = text.match(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/);
     if (fallbackMatch) {
-      return fallbackMatch[1];
+      const dateOnly = fallbackMatch[1].trim().split(/\s+/)[0]; // Remove time if present
+      if (isValidDate(dateOnly)) {
+        return dateOnly;
+      }
     }
 
     return 'Not found';
@@ -260,10 +259,13 @@ const App = () => {
     return 'Not found';
   };
 
-  // Validate date format only - allow ANY past date, no restrictions
+  // Validate date format only - allow ANY past date, ignore time completely
   const isValidDate = (dateString) => {
     try {
-      const parts = dateString.split(/[\/\-\.\s]/);
+      // Remove any time portion - focus only on date
+      const dateOnly = dateString.trim().split(/\s+/)[0];
+      
+      const parts = dateOnly.split(/[\/\-\.]/);
       if (parts.length < 3) return false;
       
       let day = parseInt(parts[0]);
@@ -671,8 +673,8 @@ const App = () => {
               <span className="user-name">{user.name}</span>
               <span className="user-badge">{user.role}</span>
             </div>
-          </div>
-          
+      </div>
+
           {/* Navigation Menu */}
           <div className="nav-menu">
             <button
@@ -784,7 +786,7 @@ const App = () => {
                     <li>Align receipt edges with camera frame</li>
                   </ul>
                 </div>
-                <div className="webcam-wrapper">
+                <div className="webcam-wrapper" style={{ position: 'relative' }}>
                   <Webcam
                     audio={false}
                     ref={webcamRef}
@@ -801,6 +803,36 @@ const App = () => {
                       display: 'block',
                     }}
                   />
+                  {/* Border overlay to help align ticket - Portrait orientation (3:4 aspect ratio like receipt 3024x4032) */}
+                  <div style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    width: '50%',
+                    aspectRatio: '3/4', // Match receipt aspect ratio (3024x4032 = 3:4)
+                    border: '3px dashed #4caf50',
+                    borderRadius: '8px',
+                    pointerEvents: 'none',
+                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.3)',
+                    zIndex: 10
+                  }}>
+                    <div style={{
+                      position: 'absolute',
+                      top: '50%',
+                      left: '50%',
+                      transform: 'translate(-50%, -50%)',
+                      color: '#4caf50',
+                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                      padding: '8px 16px',
+                      borderRadius: '6px',
+                      fontSize: '14px',
+                      fontWeight: 'bold',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      Align ticket within border
+                    </div>
+                  </div>
                 </div>
                 <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button
@@ -995,8 +1027,8 @@ const App = () => {
                       placeholder="0.00"
                       className="form-input"
                     />
-                  </div>
-                  
+      </div>
+
                   {reviewData.confidence > 0 && (
                     <div style={{ 
                       marginBottom: '15px', 
@@ -1071,7 +1103,7 @@ const App = () => {
                   <div className="form-actions">
                     <button onClick={saveEdit} className="btn btn-primary">
                       ✓ Save
-                    </button>
+        </button>
                     <button onClick={() => {
                       setShowEditModal(false);
                       setEditingIndex(null);
@@ -1079,8 +1111,8 @@ const App = () => {
                       setEditCost('');
                     }} className="btn btn-secondary">
                       Cancel
-                    </button>
-                  </div>
+        </button>
+      </div>
                 </div>
               </div>
             )}
@@ -1103,7 +1135,7 @@ const App = () => {
                 </div>
               ) : (
                 <div className="tickets-list">
-                  {data.map((entry, index) => (
+          {data.map((entry, index) => (
                     <div key={entry.id || index} className="ticket-card">
                       {entry.image_url && (
                         <img
@@ -1203,7 +1235,7 @@ const App = () => {
                 <li><strong>Focus:</strong> Wait for camera to focus - text should be sharp and clear</li>
                 <li><strong>Angle:</strong> Take photo straight-on, not at an angle</li>
                 <li><strong>Quality:</strong> Higher resolution photos work better</li>
-              </ul>
+        </ul>
             </div>
           </div>
         )}
