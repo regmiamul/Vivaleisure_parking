@@ -60,10 +60,10 @@ const App = () => {
     setData([]);
   };
 
-  // Enhanced OCR processing with multiple extraction methods
+  // Enhanced OCR processing - focused on date and cost extraction
   const processImage = async (imageData) => {
     try {
-      // Use better OCR settings for higher accuracy
+      // Use OCR settings optimized for date and cost extraction
       const result = await Tesseract.recognize(imageData, 'eng', {
         logger: m => {
           if (m.status === 'recognizing text') {
@@ -371,8 +371,8 @@ const App = () => {
       
       setScanning(false);
       
-      // Auto-detect if confidence > 60% and data is valid
-      if (entry.confidence > 60 && entry.date !== 'Not found' && entry.cost !== 'Not found') {
+      // Auto-detect if confidence > 55% and data is valid
+      if (entry.confidence > 55 && entry.date !== 'Not found' && entry.cost !== 'Not found') {
         // Show auto-confirm modal instead of immediately saving
         setReviewData({
           date: entry.date,
@@ -786,7 +786,7 @@ const App = () => {
                     <li>Align receipt edges with camera frame</li>
                   </ul>
                 </div>
-                <div className="webcam-wrapper" style={{ position: 'relative' }}>
+                <div className="webcam-wrapper">
                   <Webcam
                     audio={false}
                     ref={webcamRef}
@@ -803,36 +803,6 @@ const App = () => {
                       display: 'block',
                     }}
                   />
-                  {/* Border overlay to help align ticket - Portrait orientation (3:4 aspect ratio like receipt 3024x4032) */}
-                  <div style={{
-                    position: 'absolute',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%, -50%)',
-                    width: '50%',
-                    aspectRatio: '3/4', // Match receipt aspect ratio (3024x4032 = 3:4)
-                    border: '3px dashed #4caf50',
-                    borderRadius: '8px',
-                    pointerEvents: 'none',
-                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.3)',
-                    zIndex: 10
-                  }}>
-                    <div style={{
-                      position: 'absolute',
-                      top: '50%',
-                      left: '50%',
-                      transform: 'translate(-50%, -50%)',
-                      color: '#4caf50',
-                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                      padding: '8px 16px',
-                      borderRadius: '6px',
-                      fontSize: '14px',
-                      fontWeight: 'bold',
-                      whiteSpace: 'nowrap'
-                    }}>
-                      Align ticket within border
-                    </div>
-                  </div>
                 </div>
                 <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button
