@@ -28,6 +28,7 @@ const App = () => {
   const [editCost, setEditCost] = useState('');
   const [facingMode, setFacingMode] = useState('environment'); // 'environment' = back camera, 'user' = front camera
   const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showAutoConfirmModal, setShowAutoConfirmModal] = useState(false);
   const [reviewData, setReviewData] = useState(null); // { date, cost, image, rawText, confidence }
   const webcamRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -345,7 +346,7 @@ const App = () => {
   const capture = useCallback(async () => {
     const imageSrc = webcamRef.current.getScreenshot();
     if (imageSrc) {
-      setShowCamera(false);
+      setShowCamera(false); // Close camera immediately
       setScanning(true);
       
       // Compress image before processing
@@ -355,20 +356,21 @@ const App = () => {
       // Compress image further for storage
       entry.image = await compressImage(compressedImage, 600, 0.6);
       
-      // Auto-save if confidence > 60% and data is valid
+      setScanning(false);
+      
+      // Auto-detect if confidence > 60% and data is valid
       if (entry.confidence > 60 && entry.date !== 'Not found' && entry.cost !== 'Not found') {
-        // Auto-save without showing review modal
-        const result = await ticketService.createTicket(entry);
-        if (result.success) {
-          await loadTickets();
-          setScanning(false);
-          // Show success message briefly
-          alert(`✅ Ticket saved automatically! (Confidence: ${Math.round(entry.confidence)}%)`);
-          return;
-        } else {
-          // If auto-save fails, show review modal
-          alert('Auto-save failed. Please review and save manually.');
-        }
+        // Show auto-confirm modal instead of immediately saving
+        setReviewData({
+          date: entry.date,
+          cost: entry.cost,
+          image: entry.image,
+          rawText: entry.rawText || '',
+          confidence: entry.confidence || 0,
+          needsReview: entry.needsReview || false
+        });
+        setShowAutoConfirmModal(true);
+        return;
       }
       
       // Show review modal for manual review (low confidence or missing data)
@@ -381,9 +383,8 @@ const App = () => {
         needsReview: entry.needsReview || false
       });
       setShowReviewModal(true);
-      setScanning(false);
     }
-  }, [processImage, compressImage, ticketService, loadTickets]);
+  }, [processImage, compressImage]);
 
   const handleUploadFile = () => {
     fileInputRef.current?.click();
@@ -589,8 +590,50 @@ const App = () => {
   // Retake photo
   const retakePhoto = () => {
     setShowReviewModal(false);
+    setShowAutoConfirmModal(false);
     setReviewData(null);
     setShowCamera(true);
+  };
+
+  // Confirm and save auto-detected ticket
+  const confirmAutoDetected = async () => {
+    if (!reviewData || !reviewData.date || !reviewData.cost) {
+      alert('Please enter both date and cost');
+      return;
+    }
+
+    // Format cost properly
+    let costValue = reviewData.cost.toString().replace('$', '').trim();
+    if (!costValue) {
+      alert('Please enter a valid cost');
+      return;
+    }
+
+    const entry = {
+      date: reviewData.date,
+      cost: costValue.startsWith('$') ? costValue : `$${costValue}`,
+      image: reviewData.image,
+      rawText: reviewData.rawText || '',
+      confidence: reviewData.confidence || 0,
+      needsReview: reviewData.needsReview || false
+    };
+
+    const result = await ticketService.createTicket(entry);
+    if (result.success) {
+      await loadTickets();
+      setShowAutoConfirmModal(false);
+      setReviewData(null);
+      // Show success message
+      alert(`✅ Ticket saved successfully! (Confidence: ${Math.round(reviewData.confidence)}%)`);
+    } else {
+      alert('Error saving ticket: ' + result.error);
+    }
+  };
+
+  // Edit auto-detected ticket (switch to review modal)
+  const editAutoDetected = () => {
+    setShowAutoConfirmModal(false);
+    setShowReviewModal(true);
   };
 
   // Show login if not authenticated
@@ -815,6 +858,73 @@ const App = () => {
                   <p style={{ fontSize: '14px', opacity: 0.8 }}>
                     This may take 10-30 seconds depending on image quality
                   </p>
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Confirm Modal - High Confidence Detection */}
+            {showAutoConfirmModal && reviewData && (
+              <div className="modal-overlay" onClick={(e) => {
+                e.stopPropagation();
+              }}>
+                <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+                  <div className="modal-header">
+                    <h3 className="modal-title">✅ Auto-Detected Ticket</h3>
+                    <button className="modal-close" onClick={retakePhoto}>×</button>
+                  </div>
+                  <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
+                    High confidence detection ({Math.round(reviewData.confidence)}%). Please confirm the details below:
+                  </p>
+                  
+                  {/* Preview Image */}
+                  {reviewData.image && (
+                    <div style={{ marginBottom: '20px', textAlign: 'center' }}>
+                      <img
+                        src={reviewData.image}
+                        alt="Captured receipt"
+                        style={{
+                          maxWidth: '100%',
+                          maxHeight: '300px',
+                          borderRadius: '8px',
+                          border: '2px solid #e0e0e0',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Display Detected Data */}
+                  <div style={{ 
+                    marginBottom: '20px', 
+                    padding: '15px', 
+                    backgroundColor: '#e8f5e9',
+                    borderRadius: '8px',
+                    border: '2px solid #4caf50'
+                  }}>
+                    <div style={{ marginBottom: '10px' }}>
+                      <strong style={{ color: '#2e7d32' }}>📅 Date:</strong>
+                      <div style={{ fontSize: '18px', fontWeight: '600', color: '#333', marginTop: '5px' }}>
+                        {reviewData.date}
+                      </div>
+                    </div>
+                    <div>
+                      <strong style={{ color: '#2e7d32' }}>💰 Cost:</strong>
+                      <div style={{ fontSize: '20px', fontWeight: '700', color: '#667eea', marginTop: '5px' }}>
+                        ${reviewData.cost.toString().replace('$', '')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="form-actions" style={{ marginTop: '25px' }}>
+                    <button onClick={confirmAutoDetected} className="btn btn-primary" style={{ flex: 1, backgroundColor: '#4caf50' }}>
+                      ✓ Confirm & Save
+                    </button>
+                    <button onClick={editAutoDetected} className="btn btn-secondary" style={{ flex: 1 }}>
+                      ✏️ Edit Details
+                    </button>
+                    <button onClick={retakePhoto} className="btn btn-secondary" style={{ flex: 1 }}>
+                      📷 Retake Photo
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
