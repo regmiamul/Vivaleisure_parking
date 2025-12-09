@@ -152,62 +152,114 @@ const App = () => {
     return 'Not found';
   };
 
-  // Robust cost extraction with multiple patterns
+  // Robust cost extraction - ignores $ sign and handles misread $ as 3 or 5
   const extractCost = (text) => {
-    const costPatterns = [
-      // Total paid (highest priority)
-      /(?:total\s+paid|amount\s+paid|paid|payment)[\s:]*\$?\s*(\d+\.\d{2})/i,
-      // Net total
-      /(?:net\s+total|net)[\s:]*\$?\s*(\d+\.\d{2})/i,
-      // Gross total
-      /(?:gross\s+total|gross)[\s:]*\$?\s*(\d+\.\d{2})/i,
-      // Total (with context)
-      /(?:^|\n)\s*total[\s:]*\$?\s*(\d+\.\d{2})/i,
-      // Amount with $ sign
-      /\$\s*(\d+\.\d{2})/,
-      // Amount without $ sign but with decimal
-      /(\d+\.\d{2})/,
-    ];
-
     const foundAmounts = [];
     
-    for (const pattern of costPatterns) {
+    // Step 1: Look for amounts with context keywords (most reliable)
+    // These patterns ignore $ sign completely and look for numbers after keywords
+    const contextualPatterns = [
+      // Total paid (highest priority)
+      /(?:total\s+paid|amount\s+paid|paid|payment)[\s:]*([35]?\d+\.\d{2})/i,
+      // Net total
+      /(?:net\s+total|net)[\s:]*([35]?\d+\.\d{2})/i,
+      // Gross total
+      /(?:gross\s+total|gross)[\s:]*([35]?\d+\.\d{2})/i,
+      // Total (with context)
+      /(?:^|\n)\s*total[\s:]*([35]?\d+\.\d{2})/i,
+    ];
+
+    for (const pattern of contextualPatterns) {
       const matches = [...text.matchAll(new RegExp(pattern, 'gi'))];
       matches.forEach(match => {
-        const amount = parseFloat(match[1]);
-        if (amount > 0 && amount < 10000) { // Reasonable range
+        let amountStr = match[1];
+        // If amount starts with 3 or 5, check if it's likely a misread $ sign
+        // Remove leading 3 or 5 if the remaining amount is reasonable (likely $ was misread)
+        if (/^[35]\d+\.\d{2}$/.test(amountStr)) {
+          const withoutPrefix = amountStr.substring(1);
+          const amountWithoutPrefix = parseFloat(withoutPrefix);
+          // If removing 3/5 gives a reasonable amount (0.50-1000), it's likely a misread $
+          if (amountWithoutPrefix >= 0.50 && amountWithoutPrefix <= 1000) {
+            amountStr = withoutPrefix;
+          }
+        }
+        const amount = parseFloat(amountStr);
+        if (amount > 0 && amount < 10000) {
           foundAmounts.push({
             amount,
             match: match[0],
-            pattern: pattern.toString()
+            priority: match[0].toLowerCase().includes('paid') ? 1 : 
+                     match[0].toLowerCase().includes('net') ? 2 : 3
           });
         }
       });
     }
 
-    // Prioritize: Total Paid > Net Total > Gross Total > Any amount
+    // Step 2: If no contextual match, look for standalone amounts
+    if (foundAmounts.length === 0) {
+      // Look for amounts that might have $ misread as 3 or 5
+      const standalonePatterns = [
+        /([35]\d+\.\d{2})/g, // 3 or 5 followed by digits.decimal (potential misread $)
+        /(\d+\.\d{2})/g, // Any amount with decimal
+      ];
+
+      for (const pattern of standalonePatterns) {
+        const matches = [...text.matchAll(pattern)];
+        matches.forEach(match => {
+          let amountStr = match[1];
+          // Check if leading 3 or 5 is likely a misread $ sign
+          if (/^[35]\d+\.\d{2}$/.test(amountStr)) {
+            const withoutPrefix = amountStr.substring(1);
+            const amountWithoutPrefix = parseFloat(withoutPrefix);
+            // If removing 3/5 gives a reasonable amount, treat it as misread $
+            if (amountWithoutPrefix >= 0.50 && amountWithoutPrefix <= 1000) {
+              amountStr = withoutPrefix;
+            }
+          }
+          const amount = parseFloat(amountStr);
+          // Filter reasonable amounts
+          if (amount > 0.50 && amount < 10000) {
+            // Check context around the match
+            const matchIndex = match.index;
+            const contextBefore = text.substring(Math.max(0, matchIndex - 30), matchIndex).toLowerCase();
+            const contextAfter = text.substring(matchIndex + match[0].length, Math.min(text.length, matchIndex + match[0].length + 30)).toLowerCase();
+            const hasContext = /(total|paid|cost|amount|net|gross|fee|price)/.test(contextBefore + contextAfter);
+            
+            foundAmounts.push({
+              amount,
+              match: match[0],
+              priority: hasContext ? 4 : 5
+            });
+          }
+        });
+      }
+    }
+
+    // Step 3: Prioritize and select best match
     if (foundAmounts.length > 0) {
-      // Sort by amount (usually total is highest)
-      foundAmounts.sort((a, b) => b.amount - a.amount);
+      // Sort by priority first, then by amount (higher amounts are usually totals)
+      foundAmounts.sort((a, b) => {
+        if (a.priority !== b.priority) {
+          return a.priority - b.priority;
+        }
+        return b.amount - a.amount; // Higher amount = more likely to be total
+      });
       
       // Prefer "total paid" or "net total" if found
-      const totalPaid = foundAmounts.find(a => 
-        a.match.toLowerCase().includes('paid') || 
-        a.match.toLowerCase().includes('net')
-      );
+      const totalPaid = foundAmounts.find(a => a.priority <= 2);
       
       if (totalPaid) {
         return `$${totalPaid.amount.toFixed(2)}`;
       }
       
-      // Otherwise use the highest amount
+      // Otherwise use the highest priority match
       return `$${foundAmounts[0].amount.toFixed(2)}`;
     }
 
     return 'Not found';
   };
 
-  // Validate date is reasonable
+  // Validate date is reasonable (allow past dates, no year restrictions)
   const isValidDate = (dateString) => {
     try {
       const parts = dateString.split(/[\/\-\.\s]/);
@@ -225,12 +277,23 @@ const App = () => {
       // Basic validation
       if (month < 1 || month > 12) return false;
       if (day < 1 || day > 31) return false;
-      if (year < 2020 || year > 2030) return false;
+      // Allow dates from 2000 to 2100 (removed strict 2020-2030 restriction)
+      if (year < 2000 || year > 2100) return false;
       
       const date = new Date(year, month - 1, day);
-      return date.getFullYear() === year && 
-             date.getMonth() === month - 1 && 
-             date.getDate() === day;
+      const isValid = date.getFullYear() === year && 
+                      date.getMonth() === month - 1 && 
+                      date.getDate() === day;
+      
+      // Only reject dates more than 1 day in the future
+      if (isValid) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        tomorrow.setHours(23, 59, 59, 999);
+        return date <= tomorrow; // Allow all past dates and today/tomorrow
+      }
+      
+      return false;
     } catch {
       return false;
     }
@@ -292,7 +355,23 @@ const App = () => {
       // Compress image further for storage
       entry.image = await compressImage(compressedImage, 600, 0.6);
       
-      // Show review modal instead of immediately saving
+      // Auto-save if confidence > 60% and data is valid
+      if (entry.confidence > 60 && entry.date !== 'Not found' && entry.cost !== 'Not found') {
+        // Auto-save without showing review modal
+        const result = await ticketService.createTicket(entry);
+        if (result.success) {
+          await loadTickets();
+          setScanning(false);
+          // Show success message briefly
+          alert(`✅ Ticket saved automatically! (Confidence: ${Math.round(entry.confidence)}%)`);
+          return;
+        } else {
+          // If auto-save fails, show review modal
+          alert('Auto-save failed. Please review and save manually.');
+        }
+      }
+      
+      // Show review modal for manual review (low confidence or missing data)
       setReviewData({
         date: entry.date,
         cost: entry.cost,
@@ -304,7 +383,7 @@ const App = () => {
       setShowReviewModal(true);
       setScanning(false);
     }
-  }, [processImage, compressImage]);
+  }, [processImage, compressImage, ticketService, loadTickets]);
 
   const handleUploadFile = () => {
     fileInputRef.current?.click();
