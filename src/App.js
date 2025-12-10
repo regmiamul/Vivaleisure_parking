@@ -31,6 +31,7 @@ const App = () => {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showAutoConfirmModal, setShowAutoConfirmModal] = useState(false);
   const [reviewData, setReviewData] = useState(null); // { date, cost, image, rawText, confidence }
+  const [isMobile, setIsMobile] = useState(false);
   const webcamRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -41,6 +42,17 @@ const App = () => {
       setUser(currentUser);
       loadTickets();
     }
+    
+    // Detect if device is mobile
+    const checkMobile = () => {
+      const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+                             (window.innerWidth <= 768 && window.innerHeight <= 1024);
+      setIsMobile(isMobileDevice);
+    };
+    
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
   // Prevent body scroll when camera is open
@@ -759,11 +771,10 @@ const App = () => {
 
             {/* Action Buttons */}
             <div className="action-buttons">
-              {/* Camera Scan - Hidden for now */}
-              {/* <button onClick={handleCameraScan} className="action-button action-button-primary">
+              <button onClick={handleCameraScan} className="action-button action-button-primary">
                 <span className="action-button-icon">📷</span>
                 <span>Camera Scan</span>
-              </button> */}
+              </button>
 
               <button onClick={handleUploadFile} className="action-button action-button-primary">
                 <span className="action-button-icon">🖼️</span>
@@ -791,15 +802,16 @@ const App = () => {
               </button>
             </div>
 
-      {/* Hidden file input */}
+      {/* Hidden file input - camera capture on mobile, file picker on desktop */}
         <input
         ref={fileInputRef}
           type="file"
           accept="image/*"
+          capture={isMobile ? "environment" : undefined}
           multiple
           onChange={handleBulkUpload}
-        style={{ display: 'none' }}
-      />
+          style={{ display: 'none' }}
+        />
 
             {/* Camera View - Fullscreen */}
             {showCamera && (
@@ -813,12 +825,14 @@ const App = () => {
                   >
                     ✕
                   </button>
-                  <button
-                    onClick={() => setFacingMode(facingMode === 'environment' ? 'user' : 'environment')}
-                    className="camera-flip-button"
-                  >
-                    {facingMode === 'environment' ? '📷 Front' : '📷 Back'}
-                  </button>
+                  {isMobile && (
+                    <button
+                      onClick={() => setFacingMode(facingMode === 'environment' ? 'user' : 'environment')}
+                      className="camera-flip-button"
+                    >
+                      {facingMode === 'environment' ? '📷 Front' : '📷 Back'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Camera Feed */}
@@ -828,8 +842,12 @@ const App = () => {
                     ref={webcamRef}
                     screenshotFormat="image/jpeg"
                     imageSmoothing={true}
-                    videoConstraints={{
+                    videoConstraints={isMobile ? {
                       facingMode: facingMode,
+                      width: { ideal: 1280 },
+                      height: { ideal: 720 }
+                    } : {
+                      // Desktop: use default camera, higher resolution
                       width: { ideal: 1920 },
                       height: { ideal: 1080 }
                     }}
