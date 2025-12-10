@@ -43,6 +43,18 @@ const App = () => {
     }
   }, []);
 
+  // Prevent body scroll when camera is open
+  useEffect(() => {
+    if (showCamera) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [showCamera]);
+
   const loadTickets = async () => {
     const result = await ticketService.getUserTickets();
     if (result.success) {
@@ -788,19 +800,27 @@ const App = () => {
         style={{ display: 'none' }}
       />
 
-            {/* Camera View */}
+            {/* Camera View - Fullscreen */}
             {showCamera && (
               <div className="camera-container">
-                <div className="camera-tips">
-                  <strong>📸 Photo Tips for Best Results:</strong>
-                  <ul>
-                    <li>Hold camera steady 8-12 inches from receipt</li>
-                    <li>Ensure receipt is flat and fully visible</li>
-                    <li>Use good lighting (avoid shadows)</li>
-                    <li>Make sure text is clear and not blurry</li>
-                    <li>Align receipt edges with camera frame</li>
-                  </ul>
+                {/* Header with close button */}
+                <div className="camera-header-fullscreen">
+                  <button
+                    onClick={() => setShowCamera(false)}
+                    className="camera-close-button"
+                    aria-label="Close camera"
+                  >
+                    ✕
+                  </button>
+                  <button
+                    onClick={() => setFacingMode(facingMode === 'environment' ? 'user' : 'environment')}
+                    className="camera-flip-button"
+                  >
+                    {facingMode === 'environment' ? '📷 Front' : '📷 Back'}
+                  </button>
                 </div>
+
+                {/* Camera Feed */}
                 <div className="webcam-wrapper">
                   <Webcam
                     audio={false}
@@ -819,20 +839,15 @@ const App = () => {
                     }}
                   />
                 </div>
-                <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => setFacingMode(facingMode === 'environment' ? 'user' : 'environment')}
-                    className="btn btn-secondary"
+
+                {/* Bottom Controls */}
+                <div className="camera-controls-fullscreen">
+                  <button 
+                    onClick={capture} 
+                    className="camera-capture-button"
+                    aria-label="Capture photo"
                   >
-                    {facingMode === 'environment' ? '📷 Switch to Front Camera' : '📷 Switch to Back Camera'}
-                  </button>
-                </div>
-                <div className="camera-controls">
-                  <button onClick={capture} className="camera-button camera-button-capture">
-                    📸 Capture Photo
-                  </button>
-                  <button onClick={() => setShowCamera(false)} className="camera-button camera-button-cancel">
-                    ❌ Cancel
+                    <div className="camera-capture-button-inner"></div>
                   </button>
                 </div>
               </div>
