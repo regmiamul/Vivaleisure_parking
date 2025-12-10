@@ -759,10 +759,11 @@ const App = () => {
 
             {/* Action Buttons */}
             <div className="action-buttons">
-              <button onClick={handleCameraScan} className="action-button action-button-primary">
+              {/* Camera Scan - Hidden for now */}
+              {/* <button onClick={handleCameraScan} className="action-button action-button-primary">
                 <span className="action-button-icon">📷</span>
                 <span>Camera Scan</span>
-              </button>
+              </button> */}
 
               <button onClick={handleUploadFile} className="action-button action-button-primary">
                 <span className="action-button-icon">🖼️</span>
