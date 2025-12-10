@@ -802,12 +802,11 @@ const App = () => {
               </button>
             </div>
 
-      {/* Hidden file input - camera capture on mobile, file picker on desktop */}
+      {/* Hidden file input - allows camera or gallery selection on all devices */}
         <input
         ref={fileInputRef}
           type="file"
           accept="image/*"
-          capture={isMobile ? "environment" : undefined}
           multiple
           onChange={handleBulkUpload}
           style={{ display: 'none' }}
