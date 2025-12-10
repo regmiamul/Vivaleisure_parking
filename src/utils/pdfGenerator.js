@@ -1,72 +1,30 @@
 // PDF Generator - Merge multiple ticket images into 2-5 pages
 import { PDFDocument, rgb } from 'pdf-lib';
 import { supabase, STORAGE_BUCKETS } from '../config/supabase';
+import { fromDatabaseFormat, formatDDMMYY, parseDDMMYY } from './dateUtils';
 
-// Format date to Australian format (YYYY/MM/DD)
-function formatDateAU(dateString) {
+// Format date to DD/MM/YY format for display
+function formatDateForPDF(dateString) {
   if (!dateString || dateString === 'Not found') {
     return dateString;
   }
   
   try {
-    // Remove time portion if present (e.g., "12/02/24 15:01" -> "12/02/24")
-    const dateOnly = dateString.split(/\s+/)[0];
-    
-    let date;
-    
-    // Handle different date formats
-    if (dateOnly.includes('/')) {
-      const parts = dateOnly.split('/').map(p => parseInt(p.trim()));
-      if (parts.length >= 3) {
-        const part1 = parts[0];
-        const part2 = parts[1];
-        let year = parts[2];
-        
-        // Handle 2-digit years
-        if (year < 100) {
-          year = year < 50 ? 2000 + year : 1900 + year;
-        }
-        
-        // Determine format: if part1 > 12, it's likely DD/MM/YYYY
-        if (part1 > 12 && part2 <= 12) {
-          // DD/MM/YYYY format (day/month/year)
-          date = new Date(year, part2 - 1, part1);
-        } else if (part1 <= 12 && part2 > 12) {
-          // MM/DD/YYYY format (US) - month/day/year
-          date = new Date(year, part1 - 1, part2);
-        } else if (part1 <= 12 && part2 <= 12) {
-          // Ambiguous - try MM/DD/YYYY first (common in US receipts)
-          date = new Date(year, part1 - 1, part2);
-          // If invalid date (e.g., Feb 30), try DD/MM/YYYY
-          if (isNaN(date.getTime()) || date.getDate() !== part2) {
-            date = new Date(year, part2 - 1, part1);
-          }
-        } else {
-          // Both > 12 - invalid, try as MM/DD/YYYY anyway
-          date = new Date(year, part1 - 1, part2);
-        }
-      }
-    } else if (dateOnly.includes('-')) {
-      // Try ISO format or other dash-separated formats
-      date = new Date(dateOnly);
-    } else {
-      // Try general date parsing
-      date = new Date(dateString);
+    // If it's in database format (YYYY-MM-DD), convert it
+    if (dateString.includes('-') && dateString.length === 10) {
+      return fromDatabaseFormat(dateString);
     }
     
-    // Check if date is valid
-    if (isNaN(date.getTime())) {
-      return dateString; // Return original if can't parse
+    // If it's already in DD/MM/YY format, return as is
+    const parsed = parseDDMMYY(dateString);
+    if (parsed) {
+      return formatDDMMYY(parsed);
     }
     
-    // Format as YYYY/MM/DD
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    
-    return `${year}/${month}/${day}`;
+    // Fallback: try to parse and format
+    return dateString;
   } catch (error) {
-    console.warn('Error formatting date:', error, dateString);
+    console.warn('Error formatting date for PDF:', error, dateString);
     return dateString; // Return original if error
   }
 }
@@ -227,7 +185,7 @@ export async function generatePDF(tickets, userId) {
 
           // Add ticket info below image
           const infoY = y - 15;
-          currentPage.drawText(`Date: ${formatDateAU(ticket.date)}`, {
+          currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
             x: x,
             y: infoY,
             size: 8,
@@ -258,7 +216,7 @@ export async function generatePDF(tickets, userId) {
             size: 10,
             color: rgb(0.5, 0.5, 0.5),
           });
-          currentPage.drawText(`Date: ${formatDateAU(ticket.date)}`, {
+          currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
             x: x,
             y: y - 15,
             size: 8,
@@ -285,7 +243,7 @@ export async function generatePDF(tickets, userId) {
           size: 10,
           color: rgb(0.5, 0.5, 0.5),
         });
-        currentPage.drawText(`Date: ${formatDateAU(ticket.date)}`, {
+        currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
           x: x,
           y: y - 15,
           size: 8,
@@ -330,7 +288,7 @@ export async function generatePDF(tickets, userId) {
       });
       yPos -= 25;
 
-      summaryPage.drawText(`Date Range: ${formatDateAU(tickets[0]?.date)} to ${formatDateAU(tickets[tickets.length - 1]?.date)}`, {
+      summaryPage.drawText(`Date Range: ${formatDateForPDF(tickets[0]?.date)} to ${formatDateForPDF(tickets[tickets.length - 1]?.date)}`, {
         x: margin,
         y: yPos,
         size: 12,

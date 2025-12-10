@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import reimbursementService from '../services/reimbursementService';
 import ticketService from '../services/ticketService';
+import { fromDatabaseFormat } from '../utils/dateUtils';
 import './ReimbursementManager.css';
 
 const ReimbursementManager = ({ userId, userName }) => {
@@ -194,7 +195,7 @@ const ReimbursementManager = ({ userId, userName }) => {
                 <br />
                 <strong>Date Range:</strong> {
                   pendingTickets.length > 0 ? 
-                    `${new Date(Math.min(...pendingTickets.map(t => new Date(t.date)))).toLocaleDateString()} to ${new Date(Math.max(...pendingTickets.map(t => new Date(t.date)))).toLocaleDateString()}` 
+                    `${fromDatabaseFormat(pendingTickets.reduce((min, t) => t.date < min.date ? t : min, pendingTickets[0]).date)} to ${fromDatabaseFormat(pendingTickets.reduce((max, t) => t.date > max.date ? t : max, pendingTickets[0]).date)}` 
                     : 'No tickets'
                 }
                 <br />
@@ -264,7 +265,7 @@ const ReimbursementManager = ({ userId, userName }) => {
                 <div className="reimb-header">
                   <span className="reimb-status">{reimb.status}</span>
                   <span className="reimb-date">
-                    {new Date(reimb.period_start).toLocaleDateString()} - {new Date(reimb.period_end).toLocaleDateString()}
+                    {fromDatabaseFormat(reimb.period_start)} - {fromDatabaseFormat(reimb.period_end)}
                   </span>
                 </div>
                 <div className="reimb-details">

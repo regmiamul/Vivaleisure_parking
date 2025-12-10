@@ -244,6 +244,24 @@
   width: 100%;
   height: auto;
   display: block;
+  object-fit: contain;
+}
+
+/* Ensure webcam works well on mobile */
+@media (max-width: 640px) {
+  .webcam-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 4/3;
+    overflow: hidden;
+  }
+
+  .webcam-wrapper video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
 
 .camera-controls {
@@ -369,6 +387,10 @@
 
 /* Responsive Design */
 @media (max-width: 640px) {
+  .App {
+    padding: 5px;
+  }
+
   .app-header {
     padding: 12px 15px;
   }
@@ -378,8 +400,9 @@
   }
 
   .nav-button {
-    font-size: 12px;
-    padding: 8px 12px;
+    font-size: 11px;
+    padding: 8px 10px;
+    min-width: 70px;
   }
 
   .action-button {
@@ -393,6 +416,104 @@
 
   .card {
     padding: 15px;
+  }
+
+  .camera-container {
+    padding: 15px;
+  }
+
+  .camera-tips {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .camera-tips ul {
+    font-size: 12px;
+    padding-left: 20px;
+  }
+
+  .webcam-wrapper {
+    max-width: 100%;
+    margin-bottom: 15px;
+  }
+
+  .camera-controls {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .camera-button {
+    width: 100%;
+    padding: 14px 20px;
+    font-size: 16px;
+  }
+
+  .modal-content {
+    padding: 20px;
+    max-height: 95vh;
+    margin: 10px;
+  }
+
+  .modal-title {
+    font-size: 18px;
+  }
+
+  .ticket-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .ticket-card img {
+    width: 100%;
+    height: auto;
+    max-height: 200px;
+    margin-right: 0;
+    margin-bottom: 10px;
+  }
+
+  .ticket-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .ticket-button {
+    flex: 1;
+    padding: 10px;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .form-input {
+    font-size: 16px; /* Prevents zoom on iOS */
+    padding: 14px;
+  }
+}
+
+/* Extra small devices */
+@media (max-width: 480px) {
+  .action-buttons {
+    grid-template-columns: 1fr;
+  }
+
+  .action-button {
+    padding: 18px 15px;
+  }
+
+  .summary-card {
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
   }
 }
 

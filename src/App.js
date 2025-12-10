@@ -10,6 +10,7 @@ import Login from './components/Login';
 import UserManagement from './components/UserManagement';
 import ReimbursementManager from './components/ReimbursementManager';
 import { exportExcelWithTotals } from './utils/excelGenerator';
+import { parseDDMMYY, formatDDMMYY, toDatabaseFormat, fromDatabaseFormat, isValidDDMMYY } from './utils/dateUtils';
 import './App.css';
 
 const App = () => {
@@ -108,7 +109,7 @@ const App = () => {
     }
   };
 
-  // Robust date extraction - focus only on date, ignore time
+  // Robust date extraction - always parse as DD/MM/YY format
   const extractDate = (text) => {
     const datePatterns = [
       // Receipt date patterns: extract only date part, ignore time
@@ -133,9 +134,11 @@ const App = () => {
         // Extract only date part, remove any trailing time
         let normalizedDate = datePart.trim().split(/\s+/)[0]; // Take only first part (date)
         
-        // Validate date format (no time included)
-        if (isValidDate(normalizedDate)) {
-          return normalizedDate;
+        // Parse as DD/MM/YY and validate
+        const parsedDate = parseDDMMYY(normalizedDate);
+        if (parsedDate && isValidDDMMYY(normalizedDate)) {
+          // Return in DD/MM/YY format
+          return formatDDMMYY(parsedDate);
         }
       }
     }
@@ -144,8 +147,9 @@ const App = () => {
     const fallbackMatch = text.match(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/);
     if (fallbackMatch) {
       const dateOnly = fallbackMatch[1].trim().split(/\s+/)[0]; // Remove time if present
-      if (isValidDate(dateOnly)) {
-        return dateOnly;
+      const parsedDate = parseDDMMYY(dateOnly);
+      if (parsedDate && isValidDDMMYY(dateOnly)) {
+        return formatDDMMYY(parsedDate);
       }
     }
 
@@ -259,58 +263,9 @@ const App = () => {
     return 'Not found';
   };
 
-  // Validate date format only - allow ANY past date, ignore time completely
+  // Validate date format - always use DD/MM/YY format
   const isValidDate = (dateString) => {
-    try {
-      // Remove any time portion - focus only on date
-      const dateOnly = dateString.trim().split(/\s+/)[0];
-      
-      const parts = dateOnly.split(/[\/\-\.]/);
-      if (parts.length < 3) return false;
-      
-      let day = parseInt(parts[0]);
-      let month = parseInt(parts[1]);
-      let year = parseInt(parts[2]);
-      
-      // Handle 2-digit years
-      if (year < 100) {
-        year = year < 50 ? 2000 + year : 1900 + year;
-      }
-      
-      // Basic format validation only
-      if (month < 1 || month > 12) return false;
-      if (day < 1 || day > 31) return false;
-      
-      // Very wide year range to allow old tickets (1900-2100)
-      if (year < 1900 || year > 2100) return false;
-      
-      // Check if the date is actually valid (e.g., not Feb 30)
-      const date = new Date(year, month - 1, day);
-      const isValid = date.getFullYear() === year && 
-                      date.getMonth() === month - 1 && 
-                      date.getDate() === day;
-      
-      if (!isValid) return false;
-      
-      // For past dates: allow ANY date before today (no restrictions)
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const checkDate = new Date(year, month - 1, day);
-      checkDate.setHours(0, 0, 0, 0);
-      
-      // If date is in the past, always allow it
-      if (checkDate < today) {
-        return true;
-      }
-      
-      // For today and future dates: allow up to 1 day in the future
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(23, 59, 59, 999);
-      return checkDate <= tomorrow;
-    } catch {
-      return false;
-    }
+    return isValidDDMMYY(dateString);
   };
 
   // Compress image to reduce storage size
@@ -434,14 +389,27 @@ const App = () => {
     }
 
     const sorted = entries.sort((a, b) => {
-      const d1 = new Date(a.date);
-      const d2 = new Date(b.date);
+      const d1 = parseDDMMYY(a.date);
+      const d2 = parseDDMMYY(b.date);
+      if (!d1 || !d2) return 0;
       return d1 - d2;
     });
 
     // Save each ticket to Supabase
     for (const entry of sorted) {
-      const result = await ticketService.createTicket(entry);
+      // Convert date to database format before saving
+      const dbDate = toDatabaseFormat(entry.date);
+      if (!dbDate) {
+        alert(`Invalid date format for ticket: ${entry.date}. Please edit manually.`);
+        continue;
+      }
+      
+      const ticketEntry = {
+        ...entry,
+        date: dbDate // Store in YYYY-MM-DD format for database
+      };
+      
+      const result = await ticketService.createTicket(ticketEntry);
       if (!result.success) {
         alert(`Error saving ticket: ${result.error}`);
       }
@@ -457,28 +425,35 @@ const App = () => {
 
   const saveManualEntry = async () => {
     if (manualDate && manualCost) {
+      // Validate date format
+      if (!isValidDDMMYY(manualDate)) {
+        alert('Please enter a valid date in DD/MM/YY format (e.g., 15/03/24)');
+        return;
+      }
+      
+      // Convert to database format
+      const dbDate = toDatabaseFormat(manualDate);
+      if (!dbDate) {
+        alert('Invalid date format. Please use DD/MM/YY format (e.g., 15/03/24)');
+        return;
+      }
+      
       const entry = {
-        date: manualDate,
+        date: dbDate, // Store in YYYY-MM-DD format for database
         cost: manualCost.startsWith('$') ? manualCost : `$${manualCost}`,
         image: ''
       };
-      // Update ticket in Supabase
-      const ticket = data[editingIndex];
-      const result = await ticketService.updateTicket(ticket.id, {
-        date: editDate,
-        cost: editCost.startsWith('$') ? editCost : `$${editCost}`,
-        needs_review: false
-      });
+      
+      const result = await ticketService.createTicket(entry);
       
       if (result.success) {
         await loadTickets();
+        setManualDate('');
+        setManualCost('');
+        setShowManualEntry(false);
       } else {
-        alert('Error updating ticket: ' + result.error);
-        return;
+        alert('Error saving ticket: ' + result.error);
       }
-      setManualDate('');
-      setManualCost('');
-      setShowManualEntry(false);
     }
   };
 
@@ -535,7 +510,8 @@ const App = () => {
   const handleEdit = (index) => {
     const entry = data[index];
     setEditingIndex(index);
-    setEditDate(entry.date);
+    // Convert database date (YYYY-MM-DD) to display format (DD/MM/YY)
+    setEditDate(fromDatabaseFormat(entry.date));
     // Ensure cost is displayed correctly (it's stored as number in DB)
     const costValue = typeof entry.cost === 'number' ? entry.cost.toString() : entry.cost.replace('$', '');
     setEditCost(costValue);
@@ -544,12 +520,25 @@ const App = () => {
 
   const saveEdit = async () => {
     if (editingIndex !== null && editDate && editCost) {
+      // Validate date format
+      if (!isValidDDMMYY(editDate)) {
+        alert('Please enter a valid date in DD/MM/YY format (e.g., 15/03/24)');
+        return;
+      }
+      
+      // Convert to database format
+      const dbDate = toDatabaseFormat(editDate);
+      if (!dbDate) {
+        alert('Invalid date format. Please use DD/MM/YY format (e.g., 15/03/24)');
+        return;
+      }
+      
       // Update ticket in Supabase
       const ticket = data[editingIndex];
       // Ensure cost is a number (remove $ if present)
       const costValue = editCost.toString().replace('$', '').trim();
       const result = await ticketService.updateTicket(ticket.id, {
-        date: editDate,
+        date: dbDate, // Store in YYYY-MM-DD format for database
         cost: parseFloat(costValue) || 0,
         needs_review: false
       });
@@ -574,6 +563,19 @@ const App = () => {
       return;
     }
 
+    // Validate date format
+    if (!isValidDDMMYY(reviewData.date)) {
+      alert('Please enter a valid date in DD/MM/YY format (e.g., 15/03/24)');
+      return;
+    }
+    
+    // Convert to database format
+    const dbDate = toDatabaseFormat(reviewData.date);
+    if (!dbDate) {
+      alert('Invalid date format. Please use DD/MM/YY format (e.g., 15/03/24)');
+      return;
+    }
+
     // Format cost properly (ensure it's a string with $ if needed)
     let costValue = reviewData.cost.toString().replace('$', '').trim();
     if (!costValue) {
@@ -582,7 +584,7 @@ const App = () => {
     }
 
     const entry = {
-      date: reviewData.date,
+      date: dbDate, // Store in YYYY-MM-DD format for database
       cost: costValue.startsWith('$') ? costValue : `$${costValue}`,
       image: reviewData.image,
       rawText: reviewData.rawText || '',
@@ -615,6 +617,19 @@ const App = () => {
       return;
     }
 
+    // Validate date format
+    if (!isValidDDMMYY(reviewData.date)) {
+      alert('Please enter a valid date in DD/MM/YY format (e.g., 15/03/24)');
+      return;
+    }
+    
+    // Convert to database format
+    const dbDate = toDatabaseFormat(reviewData.date);
+    if (!dbDate) {
+      alert('Invalid date format. Please use DD/MM/YY format (e.g., 15/03/24)');
+      return;
+    }
+
     // Format cost properly
     let costValue = reviewData.cost.toString().replace('$', '').trim();
     if (!costValue) {
@@ -623,7 +638,7 @@ const App = () => {
     }
 
     const entry = {
-      date: reviewData.date,
+      date: dbDate, // Store in YYYY-MM-DD format for database
       cost: costValue.startsWith('$') ? costValue : `$${costValue}`,
       image: reviewData.image,
       rawText: reviewData.rawText || '',
@@ -828,12 +843,12 @@ const App = () => {
               <div className="card" style={{ maxWidth: '500px', margin: '0 auto 20px' }}>
                 <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#667eea' }}>Manual Entry</h3>
                 <div className="form-group">
-                  <label className="form-label">Date:</label>
+                  <label className="form-label">Date (DD/MM/YY):</label>
                   <input
                     type="text"
                     value={manualDate}
                     onChange={(e) => setManualDate(e.target.value)}
-                    placeholder="MM/DD/YYYY"
+                    placeholder="DD/MM/YY (e.g., 15/03/24)"
                     className="form-input"
                   />
                 </div>
@@ -974,12 +989,12 @@ const App = () => {
                   )}
 
                   <div className="form-group">
-                    <label className="form-label">Date:</label>
+                    <label className="form-label">Date (DD/MM/YY):</label>
                     <input
                       type="text"
                       value={reviewData.date}
                       onChange={(e) => setReviewData({ ...reviewData, date: e.target.value })}
-                      placeholder="MM/DD/YYYY HH:MM"
+                      placeholder="DD/MM/YY (e.g., 15/03/24)"
                       className="form-input"
                     />
                   </div>
@@ -1051,12 +1066,12 @@ const App = () => {
                     Please verify and correct the extracted information:
                   </p>
                   <div className="form-group">
-                    <label className="form-label">Date:</label>
+                    <label className="form-label">Date (DD/MM/YY):</label>
                     <input
                       type="text"
                       value={editDate}
                       onChange={(e) => setEditDate(e.target.value)}
-                      placeholder="MM/DD/YYYY HH:MM"
+                      placeholder="DD/MM/YY (e.g., 15/03/24)"
                       className="form-input"
                     />
                   </div>
@@ -1128,7 +1143,7 @@ const App = () => {
                         />
                       )}
                       <div className="ticket-info">
-                        <div className="ticket-date">{entry.date}</div>
+                        <div className="ticket-date">{fromDatabaseFormat(entry.date)}</div>
                         <div className="ticket-cost">${typeof entry.cost === 'number' ? entry.cost.toFixed(2) : entry.cost}</div>
                         {entry.needsReview && (
                           <span style={{

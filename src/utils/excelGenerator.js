@@ -1,6 +1,7 @@
 // Excel Generator with Totals
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
+import { fromDatabaseFormat } from './dateUtils';
 
 export async function generateExcelWithTotals(tickets) {
   const workbook = new ExcelJS.Workbook();
@@ -26,8 +27,11 @@ export async function generateExcelWithTotals(tickets) {
     const cost = parseFloat(ticket.cost);
     totalAmount += cost;
     
+    // Convert date from database format (YYYY-MM-DD) to display format (DD/MM/YY)
+    const displayDate = fromDatabaseFormat(ticket.date);
+    
     worksheet.addRow({
-      date: ticket.date,
+      date: displayDate,
       cost: cost
     });
   });
