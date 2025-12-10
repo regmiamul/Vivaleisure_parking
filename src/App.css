@@ -233,7 +233,7 @@
 .webcam-wrapper {
   position: relative;
   width: 100%;
-  max-width: 640px;
+  max-width: 100%;
   margin: 0 auto 20px;
   border-radius: 12px;
   overflow: hidden;
@@ -245,6 +245,7 @@
   height: auto;
   display: block;
   object-fit: contain;
+  min-height: 400px;
 }
 
 /* Ensure webcam works well on mobile */
@@ -253,13 +254,15 @@
     position: relative;
     width: 100%;
     max-width: 100%;
-    aspect-ratio: 4/3;
-    overflow: hidden;
+    margin: 0 auto 15px;
+    height: 70vh;
+    min-height: 500px;
   }
 
   .webcam-wrapper video {
     width: 100%;
     height: 100%;
+    min-height: 500px;
     object-fit: cover;
   }
 }
@@ -419,7 +422,18 @@
   }
 
   .camera-container {
-    padding: 15px;
+    padding: 10px;
+  }
+
+  .camera-container .webcam-wrapper {
+    height: 75vh;
+    min-height: 500px;
+    margin-bottom: 10px;
+  }
+
+  .camera-container .webcam-wrapper video {
+    height: 100%;
+    min-height: 500px;
   }
 
   .camera-tips {

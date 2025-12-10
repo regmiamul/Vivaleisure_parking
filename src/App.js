@@ -809,12 +809,12 @@ const App = () => {
                     imageSmoothing={true}
                     videoConstraints={{
                       facingMode: facingMode,
-                      width: { ideal: 1280 },
-                      height: { ideal: 720 }
+                      width: { ideal: 1920 },
+                      height: { ideal: 1080 }
                     }}
                     style={{
                       width: '100%',
-                      height: 'auto',
+                      height: '100%',
                       display: 'block',
                     }}
                   />
