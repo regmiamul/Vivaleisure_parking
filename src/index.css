@@ -228,10 +228,16 @@ h3 {
   color: var(--ink-700);
 }
 
+/* The descendant selectors are a convenience so plain inputs inside a
+   .form-group pick up the base styling without needing .form-input. They are
+   wrapped in :where() so they contribute no specificity: written plainly,
+   `.form-group input:not(...)` scores (0,2,1) and quietly beats component rules
+   like `.amount-field .form-input` (0,2,0), which is how the currency prefix
+   ended up sitting on top of the value. */
 .form-input,
-.form-group input:not([type='checkbox'], [type='radio']),
-.form-group select,
-.form-group textarea {
+:where(.form-group) input:not([type='checkbox'], [type='radio']),
+:where(.form-group) select,
+:where(.form-group) textarea {
   width: 100%;
   min-height: var(--tap-target);
   padding: 10px 12px;
@@ -246,9 +252,9 @@ h3 {
 }
 
 .form-input:focus,
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
+:where(.form-group) input:focus,
+:where(.form-group) select:focus,
+:where(.form-group) textarea:focus {
   border-color: var(--brand-500);
 }
 

@@ -26,22 +26,49 @@
   padding-left: 20px;
 }
 
+/* A flex input group rather than a prefix floated over the field. The old
+   version positioned "$" absolutely and padded the input to clear it, which
+   only worked while that padding survived the cascade — it did not, and the
+   symbol landed on top of the first digit. Laid out side by side, they cannot
+   collide however the padding is styled. */
 .amount-field {
-  position: relative;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.amount-field:focus-within {
+  border-color: var(--brand-500);
 }
 
 .amount-field .amount-prefix {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ink-400);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background: var(--surface-muted);
+  border-right: 1px solid var(--line);
+  color: var(--ink-500);
   font-size: 16px;
+  user-select: none;
 }
 
 .amount-field .form-input {
-  padding-left: 26px;
+  flex: 1;
+  /* Without this a flex item refuses to shrink below its content width and
+     overflows the dialog on a narrow phone. */
+  min-width: 0;
+  border: none;
+  border-radius: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.amount-field .form-input:focus {
+  /* The group draws the focus ring; a second one inside it looks broken. */
+  outline: none;
+  border: none;
 }
 
 .ocr-confidence {
