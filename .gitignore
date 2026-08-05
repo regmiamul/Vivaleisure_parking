@@ -27,3 +27,6 @@ supabase/.branches/
 
 # Local pre-reset snapshot of the old database. Not for version control.
 backup-pre-reset/
+
+# Local Netlify folder
+.netlify
