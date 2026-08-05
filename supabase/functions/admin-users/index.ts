@@ -43,7 +43,10 @@ function isAllowedOrigin(origin: string): boolean {
   });
 }
 
-function corsHeaders(origin: string | null): Record<string, string> {
+function corsHeaders(
+  origin: string | null,
+  requestedHeaders?: string | null
+): Record<string, string> {
   const allowed =
     origin && (ALLOWED_ORIGINS.length === 0 || isAllowedOrigin(origin))
       ? origin
@@ -51,7 +54,13 @@ function corsHeaders(origin: string | null): Record<string, string> {
 
   return {
     'Access-Control-Allow-Origin': allowed,
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Headers':
+      // Reflect what the browser asked for. supabase-js sends x-client-info and
+      // may add more over time; a hand-written list silently breaks the client
+      // when it does, and the failure looks like a network outage rather than a
+      // CORS rejection.
+      requestedHeaders?.trim() ||
+      'authorization, content-type, apikey, x-client-info, x-supabase-api-version',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   };
@@ -101,7 +110,10 @@ Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
 
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    return new Response(null, {
+      status: 204,
+      headers: corsHeaders(origin, req.headers.get('Access-Control-Request-Headers')),
+    });
   }
   if (req.method !== 'POST') {
     return json({ error: 'Method not allowed' }, 405, origin);
