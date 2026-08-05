@@ -1,38 +1,46 @@
 {
   "name": "parking-app",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src scripts eslint.config.js vite.config.js",
+    "check": "npm run lint && npm run test && npm run build"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.78.0",
-    "@testing-library/dom": "^10.4.0",
-    "@testing-library/jest-dom": "^6.6.3",
-    "@testing-library/react": "^16.3.0",
-    "@testing-library/user-event": "^13.5.0",
-    "bcryptjs": "^2.4.3",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
-    "html2canvas": "^1.4.1",
-    "jspdf": "^3.0.4",
+    "idb": "^8.0.0",
     "pdf-lib": "^1.17.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-scripts": "5.0.1",
     "react-webcam": "^7.2.0",
-    "tesseract.js": "^6.0.1",
-    "web-vitals": "^2.1.4",
-    "xlsx": "^0.18.5"
+    "tesseract.js": "^6.0.1"
   },
-  "scripts": {
-    "start": "react-app-rewired start",
-    "build": "CI=false react-app-rewired build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject"
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@vitejs/plugin-react": "^6.0.0",
+    "eslint": "^10.8.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.3",
+    "globals": "^17.9.0",
+    "jsdom": "^25.0.1",
+    "vite": "^8.0.0",
+    "vite-plugin-pwa": "^1.0.0",
+    "vitest": "^4.0.0"
   },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
+  "overrides": {
+    "uuid": "^11.1.1"
   },
   "browserslist": {
     "production": [
@@ -45,13 +53,5 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
-  },
-  "devDependencies": {
-    "buffer": "^6.0.3",
-    "crypto-browserify": "^3.12.1",
-    "gh-pages": "^6.3.0",
-    "process": "^0.11.10",
-    "react-app-rewired": "^2.2.1",
-    "stream-browserify": "^3.0.0"
   }
 }

@@ -1,0 +1,96 @@
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: var(--gap);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.action-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap);
+}
+
+.action-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 84px;
+  padding: 14px 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 95%);
+  color: var(--ink-700);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.08s ease, box-shadow 0.15s ease;
+}
+
+.action-button:hover {
+  box-shadow: var(--shadow);
+}
+
+.action-button:active {
+  transform: translateY(1px);
+}
+
+.action-button-icon {
+  font-size: 24px;
+}
+
+.action-button-primary {
+  background: var(--brand-gradient);
+  color: #fff;
+}
+
+.action-button-success {
+  background: #2e7d47;
+  color: #fff;
+}
+
+.action-button-danger {
+  background: var(--danger-500);
+  color: #fff;
+}
+
+.scanning-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-sm);
+  text-align: center;
+}
+
+.scanning-card p {
+  margin: 0;
+}
+
+.scanning-hint {
+  color: var(--ink-400);
+  font-size: 13px;
+}
+
+.tips-card h2 {
+  margin: 0 0 var(--gap-sm);
+  font-size: 17px;
+  color: var(--brand-500);
+}
+
+.tips-card ul {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink-700);
+  line-height: 1.7;
+  font-size: 14px;
+}

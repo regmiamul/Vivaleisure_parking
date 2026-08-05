@@ -1,0 +1,114 @@
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgb(20 22 30 / 55%);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.modal-content {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  animation: modal-in 0.16s ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+}
+
+.modal-small { max-width: 420px; }
+.modal-medium { max-width: 560px; }
+.modal-large { max-width: 720px; }
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: var(--gap-lg) var(--gap-lg) 0;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 19px;
+  color: var(--ink-900);
+}
+
+.modal-close {
+  flex-shrink: 0;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  border: none;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--ink-400);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.modal-close:hover {
+  background: var(--surface-muted);
+  color: var(--ink-900);
+}
+
+.modal-description {
+  margin: 8px var(--gap-lg) 0;
+  color: var(--ink-500);
+  font-size: 14px;
+}
+
+.modal-body {
+  padding: var(--gap) var(--gap-lg);
+  overflow-y: auto;
+}
+
+.modal-message {
+  margin: 0;
+  color: var(--ink-700);
+  line-height: 1.5;
+}
+
+.modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+  padding: var(--gap) var(--gap-lg) var(--gap-lg);
+  border-top: 1px solid var(--line);
+}
+
+.modal-footer .btn {
+  flex: 1 1 140px;
+}
+
+@media (max-width: 560px) {
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-content {
+    max-height: 92vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding-left: var(--gap);
+    padding-right: var(--gap);
+  }
+}
