@@ -29,7 +29,11 @@ vi.mock('../lib/supabase', () => {
   };
 });
 
-const { default: authService, validatePasswordStrength } = await import('./authService');
+const {
+  default: authService,
+  validatePasswordStrength,
+  MIN_PASSWORD_LENGTH,
+} = await import('./authService');
 
 const PROFILE_ROW = {
   id: 'user-1',
@@ -147,10 +151,23 @@ describe('validatePasswordStrength', () => {
   });
 
   it('names the specific rule that failed', () => {
-    expect(validatePasswordStrength('short1A')).toMatch(/at least 12/i);
+    // Built from the constant so the test tracks the policy instead of
+    // pinning a number that has to be edited whenever the policy moves.
+    const tooShort = 'Ab1' + 'x'.repeat(MIN_PASSWORD_LENGTH - 4);
+    expect(tooShort).toHaveLength(MIN_PASSWORD_LENGTH - 1);
+    expect(validatePasswordStrength(tooShort)).toMatch(
+      new RegExp(`at least ${MIN_PASSWORD_LENGTH}`, 'i')
+    );
+
     expect(validatePasswordStrength('alllowercase1')).toMatch(/uppercase/i);
     expect(validatePasswordStrength('ALLUPPERCASE1')).toMatch(/lowercase/i);
     expect(validatePasswordStrength('NoDigitsInHere')).toMatch(/digit/i);
+  });
+
+  it('accepts a password of exactly the minimum length', () => {
+    const exact = 'Ab1' + 'x'.repeat(MIN_PASSWORD_LENGTH - 3);
+    expect(exact).toHaveLength(MIN_PASSWORD_LENGTH);
+    expect(validatePasswordStrength(exact)).toBeNull();
   });
 
   it('rejects anything that is not a string', () => {

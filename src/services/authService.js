@@ -249,7 +249,7 @@ function isNetworkError(error) {
   );
 }
 
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 8;
 
 /**
  * Mirrors the check in the Edge Function so the user gets told before a round

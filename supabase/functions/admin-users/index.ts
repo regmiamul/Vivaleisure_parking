@@ -94,7 +94,7 @@ function internalEmailFor(username: string) {
   return `${username}@${INTERNAL_EMAIL_DOMAIN}`;
 }
 
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 8;
 
 function validatePassword(password: unknown): string | null {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {

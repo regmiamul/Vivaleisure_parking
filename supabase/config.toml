@@ -1,0 +1,45 @@
+project_id = "jorfrbvgghdcboccnkgm"
+
+# =============================================================================
+# Project config, pushed with `supabase config push`.
+#
+# Why the password policy is set here as well as in code: the app validates
+# strength in the browser (so the user is told before a round trip) and again in
+# the admin-users Edge Function (so a tampered client cannot get past it).
+# Neither covers `supabase.auth.updateUser`, which a signed-in user can call
+# straight against the Auth API to set something weaker than the UI allows.
+# Setting it on the platform closes that path.
+#
+# Keep minimum_password_length in step with MIN_PASSWORD_LENGTH in
+# src/services/authService.js and supabase/functions/admin-users/index.ts.
+# =============================================================================
+[auth]
+enabled = true
+
+# No self-registration — accounts are created by an admin through the
+# admin-users function. This is the global signup switch.
+enable_signup = false
+
+minimum_password_length = 8
+
+# One lowercase letter, one uppercase letter and one digit — the same rule
+# validatePasswordStrength() applies client-side.
+password_requirements = "lower_upper_letters_digits"
+
+[auth.email]
+# MUST stay true. This is not "allow people to sign themselves up" — the CLI
+# maps it to external_email_enabled, i.e. whether the email/password provider
+# exists at all. Setting it false disables password sign-in completely and every
+# login fails with `email_provider_disabled`. Self-registration is already off
+# via [auth] enable_signup above.
+enable_signup = true
+
+# Addresses are synthetic and on a reserved TLD, so no confirmation mail could
+# ever arrive; accounts are created pre-confirmed by the admin function.
+enable_confirmations = false
+
+# `config push` sends every section, and the CLI's default here is `true`, which
+# the free tier rejects with a 402 and that aborts the whole push. Pinned to the
+# project's actual setting so the diff stays empty.
+[storage.vector]
+enabled = false
