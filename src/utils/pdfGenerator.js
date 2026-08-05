@@ -1,306 +1,289 @@
-// PDF Generator - Merge multiple ticket images into 2-5 pages
-import { PDFDocument, rgb } from 'pdf-lib';
-import { supabase, STORAGE_BUCKETS } from '../config/supabase';
-import { fromDatabaseFormat, formatDDMMYY, parseDDMMYY } from './dateUtils';
+/**
+ * Reimbursement PDF: a cover sheet plus a grid of receipt photos.
+ *
+ * Loaded dynamically — pdf-lib is ~350 KB and only needed when finalizing.
+ */
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { formatCents, sumCents } from '../lib/money';
+import { formatLongDate } from './dateUtils';
+import { logger } from '../lib/logger';
 
-// Format date to DD/MM/YY format for display
-function formatDateForPDF(dateString) {
-  if (!dateString || dateString === 'Not found') {
-    return dateString;
+const A4 = { width: 595.28, height: 841.89 };
+const MARGIN = 40;
+const GRID_COLUMNS = 2;
+const GRID_ROWS = 3;
+const CELL_GAP = 18;
+const CAPTION_HEIGHT = 24;
+const HEADER_HEIGHT = 46;
+
+/**
+ * @param {Array<{date: string, costCents: number, imageUrl: string|null}>} tickets
+ * @param {{ periodStart: string, periodEnd: string, notes?: string }} meta
+ * @returns {Promise<Blob>}
+ */
+export async function generateReimbursementPdf(tickets, meta) {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle('Parking reimbursement');
+  pdf.setCreator('Vivaleisure Parking');
+
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const fonts = { regular, bold };
+
+  drawCoverPage(pdf, fonts, tickets, meta);
+
+  // Fetch every image up front and in parallel. The old version awaited each
+  // one inside the layout loop, so a 30-receipt PDF made 30 serial round trips.
+  const images = await Promise.all(tickets.map((ticket) => fetchImage(ticket)));
+
+  const perPage = GRID_COLUMNS * GRID_ROWS;
+  const cellWidth = (A4.width - MARGIN * 2 - CELL_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+  const cellHeight =
+    (A4.height - MARGIN * 2 - HEADER_HEIGHT - CELL_GAP * (GRID_ROWS - 1)) / GRID_ROWS;
+  const imageHeight = cellHeight - CAPTION_HEIGHT;
+  const totalPages = Math.max(1, Math.ceil(tickets.length / perPage));
+
+  let page = null;
+
+  for (let index = 0; index < tickets.length; index++) {
+    const slot = index % perPage;
+
+    if (slot === 0) {
+      page = pdf.addPage([A4.width, A4.height]);
+      const pageNumber = Math.floor(index / perPage) + 1;
+      page.drawText(`Parking receipts — page ${pageNumber} of ${totalPages}`, {
+        x: MARGIN,
+        y: A4.height - MARGIN - 12,
+        size: 11,
+        font: bold,
+      });
+      page.drawLine({
+        start: { x: MARGIN, y: A4.height - MARGIN - 22 },
+        end: { x: A4.width - MARGIN, y: A4.height - MARGIN - 22 },
+        thickness: 0.5,
+        color: rgb(0.8, 0.8, 0.85),
+      });
+    }
+
+    const column = slot % GRID_COLUMNS;
+    const row = Math.floor(slot / GRID_COLUMNS);
+    const cellX = MARGIN + column * (cellWidth + CELL_GAP);
+    const cellTop = A4.height - MARGIN - HEADER_HEIGHT - row * (cellHeight + CELL_GAP);
+    const imageBottom = cellTop - imageHeight;
+
+    await drawCell(pdf, page, fonts, {
+      ticket: tickets[index],
+      image: images[index],
+      x: cellX,
+      y: imageBottom,
+      width: cellWidth,
+      height: imageHeight,
+    });
   }
-  
-  try {
-    // If it's in database format (YYYY-MM-DD), convert it
-    if (dateString.includes('-') && dateString.length === 10) {
-      return fromDatabaseFormat(dateString);
+
+  const bytes = await pdf.save();
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
+function drawCoverPage(pdf, fonts, tickets, meta) {
+  const page = pdf.addPage([A4.width, A4.height]);
+  let y = A4.height - MARGIN - 30;
+
+  page.drawText('Parking reimbursement', {
+    x: MARGIN,
+    y,
+    size: 22,
+    font: fonts.bold,
+  });
+  y -= 34;
+
+  page.drawLine({
+    start: { x: MARGIN, y },
+    end: { x: A4.width - MARGIN, y },
+    thickness: 1,
+    color: rgb(0.4, 0.45, 0.9),
+  });
+  y -= 34;
+
+  const total = sumCents(tickets);
+  const lines = [
+    ['Period', `${formatLongDate(meta.periodStart)} to ${formatLongDate(meta.periodEnd)}`],
+    ['Receipts', String(tickets.length)],
+    ['Total claimed', formatCents(total)],
+  ];
+
+  const flagged = tickets.filter((t) => t.needsReview).length;
+  if (flagged > 0) {
+    lines.push(['Flagged for review', `${flagged} of ${tickets.length}`]);
+  }
+
+  for (const [label, value] of lines) {
+    page.drawText(`${label}:`, { x: MARGIN, y, size: 11, font: fonts.regular });
+    page.drawText(value, { x: MARGIN + 130, y, size: 11, font: fonts.bold });
+    y -= 20;
+  }
+
+  if (meta.notes) {
+    y -= 14;
+    page.drawText('Notes', { x: MARGIN, y, size: 11, font: fonts.bold });
+    y -= 16;
+    for (const line of wrapText(meta.notes, fonts.regular, 10, A4.width - MARGIN * 2)) {
+      if (y < MARGIN + 120) break;
+      page.drawText(line, { x: MARGIN, y, size: 10, font: fonts.regular });
+      y -= 14;
     }
-    
-    // If it's already in DD/MM/YY format, return as is
-    const parsed = parseDDMMYY(dateString);
-    if (parsed) {
-      return formatDDMMYY(parsed);
+  }
+
+  // Itemised list, so the totals can be checked without flipping through the
+  // photo pages.
+  y -= 24;
+  page.drawText('Itemised', { x: MARGIN, y, size: 12, font: fonts.bold });
+  y -= 18;
+
+  page.drawText('Date', { x: MARGIN, y, size: 9, font: fonts.bold });
+  page.drawText('Amount', { x: MARGIN + 160, y, size: 9, font: fonts.bold });
+  y -= 14;
+
+  for (const ticket of tickets) {
+    if (y < MARGIN + 30) {
+      page.drawText('…continued in the receipt pages', {
+        x: MARGIN,
+        y,
+        size: 9,
+        font: fonts.regular,
+        color: rgb(0.4, 0.4, 0.4),
+      });
+      break;
     }
-    
-    // Fallback: try to parse and format
-    return dateString;
-  } catch (error) {
-    console.warn('Error formatting date for PDF:', error, dateString);
-    return dateString; // Return original if error
+    page.drawText(formatLongDate(ticket.date), {
+      x: MARGIN,
+      y,
+      size: 9,
+      font: fonts.regular,
+    });
+    page.drawText(formatCents(ticket.costCents), {
+      x: MARGIN + 160,
+      y,
+      size: 9,
+      font: fonts.regular,
+    });
+    y -= 13;
   }
 }
 
-export async function generatePDF(tickets, userId) {
+/** @returns {Promise<{bytes: ArrayBuffer, type: 'png'|'jpg'} | null>} */
+async function fetchImage(ticket) {
+  if (!ticket.imageUrl) return null;
+
   try {
-    // Create a new PDF document
-    const pdfDoc = await PDFDocument.create();
-
-    // A4 page dimensions (in points)
-    const pageWidth = 595.28;  // A4 width
-    const pageHeight = 841.89; // A4 height
-    const margin = 40;
-    const contentWidth = pageWidth - (margin * 2);
-    const contentHeight = pageHeight - (margin * 2);
-
-    // Calculate images per page (4-6 images per page)
-    const imagesPerRow = 2;
-    const imagesPerColumn = 3;
-    const imagesPerPage = imagesPerRow * imagesPerColumn; // 6 images per page
-    const imageWidth = (contentWidth - (margin * (imagesPerRow - 1))) / imagesPerRow;
-    const imageHeight = (contentHeight - 100 - (margin * (imagesPerColumn - 1))) / imagesPerColumn; // Reserve 100pt for header
-
-    let currentPage = null;
-    let imagesOnCurrentPage = 0;
-    let pageNumber = 1;
-
-    // Add header function
-    const addPageHeader = (page, pageNum, totalPages) => {
-      const fontSize = 12;
-      page.drawText(`Parking Receipts - Page ${pageNum} of ${totalPages}`, {
-        x: margin,
-        y: pageHeight - margin - 20,
-        size: fontSize,
-      });
-      // User ID removed per user request
-    };
-
-    const totalPages = Math.ceil(tickets.length / imagesPerPage);
-
-    // Process each ticket
-    for (let i = 0; i < tickets.length; i++) {
-      const ticket = tickets[i];
-
-      // Create new page if needed
-      if (imagesOnCurrentPage === 0) {
-        currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
-        addPageHeader(currentPage, pageNumber, totalPages);
-        pageNumber++;
-      }
-
-      // Calculate position (needed for both success and error cases)
-      const row = Math.floor(imagesOnCurrentPage / imagesPerRow);
-      const col = imagesOnCurrentPage % imagesPerRow;
-      const x = margin + (col * (imageWidth + margin));
-      const y = pageHeight - margin - 100 - (row * (imageHeight + margin)) - imageHeight;
-
-      // Load and embed image
-      // Note: image_base64 is truncated (first 1000 chars only), so we rely on image_url
-      if (ticket.image_url) {
-        try {
-          let imageBytes;
-          
-          // Fetch image from URL with better error handling
-          console.log(`Fetching image from: ${ticket.image_url}`);
-          
-          let imageResponse;
-          try {
-            // First try simple fetch (works for public buckets)
-            imageResponse = await fetch(ticket.image_url);
-            
-            // If we get 406, try with explicit Accept header
-            if (imageResponse.status === 406) {
-              console.log('Got 406, retrying with Accept header...');
-              imageResponse = await fetch(ticket.image_url, {
-                headers: {
-                  'Accept': 'image/jpeg,image/png,image/*,*/*',
-                }
-              });
-            }
-          } catch (fetchError) {
-            console.error('Fetch error (CORS or network):', fetchError);
-            // Try to get signed URL as fallback
-            if (ticket.image_url.includes(STORAGE_BUCKETS.TICKET_IMAGES)) {
-              const pathMatch = ticket.image_url.match(/ticket-images\/(.+)$/);
-              if (pathMatch) {
-                const filePath = pathMatch[1];
-                console.log(`Trying signed URL for path: ${filePath}`);
-                const { data: signedUrlData } = await supabase.storage
-                  .from(STORAGE_BUCKETS.TICKET_IMAGES)
-                  .createSignedUrl(filePath, 3600); // 1 hour expiry
-                
-                if (signedUrlData?.signedUrl) {
-                  console.log(`Using signed URL: ${signedUrlData.signedUrl}`);
-                  imageResponse = await fetch(signedUrlData.signedUrl);
-                } else {
-                  throw fetchError;
-                }
-              } else {
-                throw fetchError;
-              }
-            } else {
-              throw fetchError;
-            }
-          }
-          
-          if (!imageResponse || !imageResponse.ok) {
-            console.error(`Image fetch failed: ${imageResponse?.status} ${imageResponse?.statusText}`);
-            throw new Error(`Failed to fetch image: ${imageResponse?.status || 'Unknown'} ${imageResponse?.statusText || 'Error'}`);
-          }
-          
-          imageBytes = await imageResponse.arrayBuffer();
-          
-          if (!imageBytes || imageBytes.byteLength === 0) {
-            throw new Error('Image data is empty');
-          }
-          
-          console.log(`Successfully fetched image, size: ${imageBytes.byteLength} bytes`);
-          
-          // Determine image type from URL or content
-          let image;
-          const imageUrl = ticket.image_url.toLowerCase();
-          // Try PNG first, fallback to JPG
-          try {
-            if (imageUrl.includes('.png') || imageUrl.includes('png')) {
-              image = await pdfDoc.embedPng(imageBytes);
-            } else {
-              image = await pdfDoc.embedJpg(imageBytes);
-            }
-          } catch (embedError) {
-            // If PNG fails, try JPG
-            if (imageUrl.includes('.png') || imageUrl.includes('png')) {
-              console.warn('PNG embed failed, trying JPG:', embedError);
-              image = await pdfDoc.embedJpg(imageBytes);
-            } else {
-              throw embedError;
-            }
-          }
-
-          // Scale image to fit
-          const imageDims = image.scale(0.5); // Scale down to fit
-          const scaledWidth = Math.min(imageDims.width, imageWidth);
-          const scaledHeight = (scaledWidth / imageDims.width) * imageDims.height;
-          const finalHeight = Math.min(scaledHeight, imageHeight);
-          const finalWidth = (finalHeight / scaledHeight) * scaledWidth;
-
-          // Center image in cell
-          const xOffset = (imageWidth - finalWidth) / 2;
-          const yOffset = (imageHeight - finalHeight) / 2;
-
-          // Draw image
-          currentPage.drawImage(image, {
-            x: x + xOffset,
-            y: y + yOffset,
-            width: finalWidth,
-            height: finalHeight,
-          });
-
-          // Add ticket info below image
-          const infoY = y - 15;
-          currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
-            x: x,
-            y: infoY,
-            size: 8,
-          });
-          currentPage.drawText(`Cost: $${ticket.cost}`, {
-            x: x,
-            y: infoY - 10,
-            size: 8,
-          });
-
-        } catch (imageError) {
-          console.error(`Error processing image for ticket ${ticket.id}:`, imageError);
-          console.error(`Image URL was: ${ticket.image_url}`);
-          console.error(`Error details:`, imageError.message);
-          
-          // Draw placeholder if image fails (using pre-calculated position)
-          currentPage.drawRectangle({
-            x: x,
-            y: y,
-            width: imageWidth,
-            height: imageHeight,
-            borderColor: rgb(0.7, 0.7, 0.7),
-            borderWidth: 1,
-          });
-          currentPage.drawText(`Image unavailable`, {
-            x: x + 10,
-            y: y + imageHeight / 2,
-            size: 10,
-            color: rgb(0.5, 0.5, 0.5),
-          });
-          currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
-            x: x,
-            y: y - 15,
-            size: 8,
-          });
-          currentPage.drawText(`Cost: $${ticket.cost}`, {
-            x: x,
-            y: y - 25,
-            size: 8,
-          });
-        }
-      } else {
-        // No image URL available - draw placeholder
-        currentPage.drawRectangle({
-          x: x,
-          y: y,
-          width: imageWidth,
-          height: imageHeight,
-          borderColor: rgb(0.7, 0.7, 0.7),
-          borderWidth: 1,
-        });
-        currentPage.drawText(`No image`, {
-          x: x + 10,
-          y: y + imageHeight / 2,
-          size: 10,
-          color: rgb(0.5, 0.5, 0.5),
-        });
-        currentPage.drawText(`Date: ${formatDateForPDF(ticket.date)}`, {
-          x: x,
-          y: y - 15,
-          size: 8,
-        });
-        currentPage.drawText(`Cost: $${ticket.cost}`, {
-          x: x,
-          y: y - 25,
-          size: 8,
-        });
-      }
-
-      imagesOnCurrentPage++;
-
-      // Move to next page if current page is full
-      if (imagesOnCurrentPage >= imagesPerPage) {
-        imagesOnCurrentPage = 0;
-      }
+    const response = await fetch(ticket.imageUrl);
+    if (!response.ok) {
+      logger.warn(`Receipt image returned ${response.status}`);
+      return null;
     }
 
-    // Add summary page if there are multiple pages
-    if (totalPages > 1) {
-      const summaryPage = pdfDoc.addPage([pageWidth, pageHeight]);
-      summaryPage.drawText('Reimbursement Summary', {
-        x: margin,
-        y: pageHeight - margin - 30,
-        size: 18,
-      });
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength === 0) return null;
 
-      let yPos = pageHeight - margin - 80;
-      summaryPage.drawText(`Total Tickets: ${tickets.length}`, {
-        x: margin,
-        y: yPos,
-        size: 12,
-      });
-      yPos -= 25;
+    // Sniff the magic bytes rather than trusting the URL's extension — signed
+    // URLs carry a query string and the old extension check misfired on it.
+    const header = new Uint8Array(bytes.slice(0, 8));
+    const isPng =
+      header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47;
+    const isJpg = header[0] === 0xff && header[1] === 0xd8;
 
-      const totalAmount = tickets.reduce((sum, t) => sum + parseFloat(t.cost), 0);
-      summaryPage.drawText(`Total Amount: $${totalAmount.toFixed(2)}`, {
-        x: margin,
-        y: yPos,
-        size: 12,
-      });
-      yPos -= 25;
-
-      summaryPage.drawText(`Date Range: ${formatDateForPDF(tickets[0]?.date)} to ${formatDateForPDF(tickets[tickets.length - 1]?.date)}`, {
-        x: margin,
-        y: yPos,
-        size: 12,
-      });
+    if (!isPng && !isJpg) {
+      logger.warn('Receipt image is neither PNG nor JPEG');
+      return null;
     }
 
-    // Generate PDF bytes
-    const pdfBytes = await pdfDoc.save();
-    return new Blob([pdfBytes], { type: 'application/pdf' });
+    return { bytes, type: isPng ? 'png' : 'jpg' };
   } catch (error) {
-    console.error('Error generating PDF:', error);
-    throw error;
+    logger.warn('Could not fetch a receipt image', error);
+    return null;
   }
 }
 
+async function drawCell(pdf, page, fonts, { ticket, image, x, y, width, height }) {
+  let embedded = null;
+
+  if (image) {
+    try {
+      embedded =
+        image.type === 'png'
+          ? await pdf.embedPng(image.bytes)
+          : await pdf.embedJpg(image.bytes);
+    } catch (error) {
+      logger.warn('Could not embed a receipt image', error);
+    }
+  }
+
+  if (embedded) {
+    // Fit inside the cell without distorting the aspect ratio.
+    const scale = Math.min(width / embedded.width, height / embedded.height, 1);
+    const drawWidth = embedded.width * scale;
+    const drawHeight = embedded.height * scale;
+
+    page.drawImage(embedded, {
+      x: x + (width - drawWidth) / 2,
+      y: y + (height - drawHeight) / 2,
+      width: drawWidth,
+      height: drawHeight,
+    });
+  } else {
+    page.drawRectangle({
+      x,
+      y,
+      width,
+      height,
+      borderColor: rgb(0.78, 0.78, 0.82),
+      borderWidth: 1,
+    });
+    const label = ticket.imageUrl ? 'Image unavailable' : 'No photo';
+    const labelWidth = fonts.regular.widthOfTextAtSize(label, 10);
+    page.drawText(label, {
+      x: x + (width - labelWidth) / 2,
+      y: y + height / 2,
+      size: 10,
+      font: fonts.regular,
+      color: rgb(0.55, 0.55, 0.6),
+    });
+  }
+
+  const caption = `${formatLongDate(ticket.date)}   ${formatCents(ticket.costCents)}`;
+  page.drawText(caption, {
+    x,
+    y: y - 14,
+    size: 9,
+    font: fonts.bold,
+  });
+
+  if (ticket.needsReview) {
+    page.drawText('flagged for review', {
+      x,
+      y: y - 24,
+      size: 7,
+      font: fonts.regular,
+      color: rgb(0.85, 0.45, 0),
+    });
+  }
+}
+
+function wrapText(text, font, size, maxWidth) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, size) > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+
+  return lines.slice(0, 8);
+}

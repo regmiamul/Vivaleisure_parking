@@ -1,0 +1,87 @@
+.login-container {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--gap);
+}
+
+.login-box {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: var(--gap-lg);
+  width: 100%;
+  max-width: 400px;
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: var(--gap-lg);
+}
+
+.login-logo {
+  font-size: 40px;
+}
+
+.login-header h1 {
+  margin: var(--gap-xs) 0 4px;
+  font-size: 22px;
+  color: var(--brand-500);
+}
+
+.login-header p {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: 14px;
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 48px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 17px;
+  border-radius: var(--radius-sm);
+}
+
+.login-button {
+  width: 100%;
+  min-height: var(--tap-target);
+  margin-top: var(--gap-xs);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--brand-gradient);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-footer {
+  margin-top: var(--gap);
+  text-align: center;
+}
+
+.login-footer p {
+  margin: 0;
+  color: var(--ink-400);
+  font-size: 13px;
+}

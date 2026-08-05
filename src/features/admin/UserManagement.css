@@ -1,0 +1,17 @@
+.password-with-generate {
+  display: flex;
+  gap: var(--gap-sm);
+}
+
+.password-with-generate .form-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.02em;
+}
+
+.password-with-generate .btn {
+  flex-shrink: 0;
+}
+
+.users-table .badge-review {
+  margin-left: 6px;
+}
