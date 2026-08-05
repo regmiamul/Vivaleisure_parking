@@ -6,6 +6,7 @@ import authService, {
   validatePasswordStrength,
 } from '../../services/authService';
 import { formatCents } from '../../lib/money';
+import { displayEmail, validateUsername } from '../../lib/identity';
 import { formatDisplayDate } from '../../utils/dateUtils';
 import './UserManagement.css';
 
@@ -47,8 +48,13 @@ export default function UserManagement({ currentUser }) {
     event.preventDefault();
     if (submitting) return;
 
-    if (!form.name.trim() || !form.email.trim()) {
-      setFormError('A name and an email address are required.');
+    if (!form.name.trim()) {
+      setFormError('A name is required.');
+      return;
+    }
+    const usernameProblem = validateUsername(form.username);
+    if (usernameProblem) {
+      setFormError(usernameProblem);
       return;
     }
     const passwordProblem = validatePasswordStrength(form.password);
@@ -179,7 +185,9 @@ export default function UserManagement({ currentUser }) {
                   <tr key={user.id}>
                     <td>
                       <span className="user-name">{user.name}</span>
-                      <span className="user-email">{user.email}</span>
+                      {displayEmail(user.email) && (
+                        <span className="user-email">{displayEmail(user.email)}</span>
+                      )}
                     </td>
                     <td>{user.username}</td>
                     <td>
@@ -354,20 +362,6 @@ export default function UserManagement({ currentUser }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="new-user-email">
-              Email
-            </label>
-            <input
-              id="new-user-email"
-              type="email"
-              className="form-input"
-              value={form.email}
-              onChange={(event) => setForm({ ...form, email: event.target.value })}
-              required
-            />
-          </div>
-
-          <div className="form-group">
             <label className="form-label" htmlFor="new-user-username">
               Username
             </label>
@@ -375,11 +369,34 @@ export default function UserManagement({ currentUser }) {
               id="new-user-username"
               className="form-input"
               value={form.username}
-              onChange={(event) => setForm({ ...form, username: event.target.value })}
-              placeholder="Taken from the email address if left blank"
+              onChange={(event) =>
+                setForm({ ...form, username: event.target.value.toLowerCase() })
+              }
+              placeholder="e.g. jsmith"
               autoCapitalize="none"
               autoCorrect="off"
+              spellCheck="false"
+              required
             />
+            <p className="form-hint">This is what they type to sign in.</p>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="new-user-email">
+              Email <span className="label-optional">(optional)</span>
+            </label>
+            <input
+              id="new-user-email"
+              type="email"
+              className="form-input"
+              value={form.email}
+              onChange={(event) => setForm({ ...form, email: event.target.value })}
+              placeholder="Only if you want it on record"
+            />
+            <p className="form-hint">
+              Not used for signing in and never emailed. Leave blank if there is no
+              mailbox.
+            </p>
           </div>
 
           <div className="form-group">

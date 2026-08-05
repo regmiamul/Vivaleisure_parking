@@ -43,6 +43,27 @@ function json(body: unknown, status: number, origin: string | null) {
   });
 }
 
+/**
+ * Accounts are identified by username, not email.
+ *
+ * Supabase Auth requires an email to hang a password on, but staff here sign in
+ * with a username and there is no mailbox behind it. So when no email is given
+ * we synthesise one from the username using a reserved TLD — `.invalid` is set
+ * aside by RFC 2606 precisely so it can never resolve, which makes it obvious
+ * the address is an internal key rather than a contact detail.
+ *
+ * Consequence worth knowing: there is no self-service password reset, because
+ * there is nowhere to send it. An admin resets passwords from the Users screen.
+ */
+const INTERNAL_EMAIL_DOMAIN =
+  Deno.env.get('INTERNAL_EMAIL_DOMAIN') ?? 'parking.invalid';
+
+const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$/;
+
+function internalEmailFor(username: string) {
+  return `${username}@${INTERNAL_EMAIL_DOMAIN}`;
+}
+
 const MIN_PASSWORD_LENGTH = 12;
 
 function validatePassword(password: unknown): string | null {
@@ -112,15 +133,33 @@ Deno.serve(async (req) => {
     switch (action) {
       // -----------------------------------------------------------------------
       case 'create': {
-        const email = String(payload.email ?? '').toLowerCase().trim();
         const name = String(payload.name ?? '').trim();
         const role = payload.role === 'admin' ? 'admin' : 'user';
-        const username =
-          String(payload.username ?? '').toLowerCase().trim() || email.split('@')[0];
+        const username = String(payload.username ?? '').toLowerCase().trim();
 
-        if (!email.includes('@') || !name) {
-          return json({ error: 'A valid email and a name are required' }, 400, origin);
+        if (!name) {
+          return json({ error: 'A name is required' }, 400, origin);
         }
+        if (!USERNAME_PATTERN.test(username)) {
+          return json(
+            {
+              error:
+                'Username must be 3–32 characters: lowercase letters, digits, ' +
+                'dot, dash or underscore, starting and ending with a letter or digit',
+            },
+            400,
+            origin
+          );
+        }
+
+        // Email is optional. Supplied only when there is a real mailbox worth
+        // recording; otherwise the internal form is used.
+        const suppliedEmail = String(payload.email ?? '').toLowerCase().trim();
+        if (suppliedEmail && !suppliedEmail.includes('@')) {
+          return json({ error: 'That email address is not valid' }, 400, origin);
+        }
+        const email = suppliedEmail || internalEmailFor(username);
+
         const passwordError = validatePassword(payload.password);
         if (passwordError) {
           return json({ error: passwordError }, 400, origin);

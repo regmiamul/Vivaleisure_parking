@@ -1,13 +1,9 @@
 -- =============================================================================
 -- Vivaleisure Parking — schema, RLS and workflow functions
 --
--- Designed to run on an empty database.
---
--- Upgrading an existing deployment? Run these in order:
---   0000_rename_legacy.sql      moves the old tables aside
---   0001_initial_schema.sql     this file
---   scripts/migrate-users.mjs   creates the auth accounts
---   0002_migrate_legacy_data.sql copies the receipts and claims across
+-- Runs on an empty database, after the reset migration has cleared any
+-- pre-rewrite tables. Accounts are created afterwards by
+-- scripts/migrate-users.mjs.
 --
 -- Security model
 -- --------------

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Create Supabase Auth accounts + profiles rows for every user in the legacy
- * `users` table.
+ * Create Supabase Auth accounts + profiles rows for a list of people.
  *
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/migrate-users.mjs
+ *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+ *     node scripts/migrate-users.mjs --from-file backup-pre-reset/users.json
+ *
+ *   --from-file <path> read accounts from a JSON array instead of the database
  *
  * Existing bcrypt hashes cannot be imported into Supabase Auth, so each account
  * gets either an emailed invite (default) or a generated temporary password.
@@ -19,7 +21,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
-import { writeFileSync, chmodSync } from 'node:fs';
+import { writeFileSync, chmodSync, readFileSync } from 'node:fs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -39,14 +41,42 @@ const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-/** Temporary password: 18 URL-safe chars, ~107 bits of entropy. */
+/**
+ * Temporary password: 20 URL-safe characters, comfortably over 100 bits of
+ * entropy. base64url output is random, so it may happen to contain no digit or
+ * no uppercase letter; one of each is appended so it always satisfies the same
+ * policy validatePasswordStrength() enforces in the app.
+ */
 function tempPassword() {
-  return randomBytes(18).toString('base64url');
+  const body = randomBytes(15).toString('base64url');
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const pick = (set) => set[randomBytes(1)[0] % set.length];
+  return `${body}${pick(upper)}${pick(lower)}${pick(digits)}`;
 }
+
+/**
+ * Accounts are keyed by username. Supabase Auth still needs an email to attach
+ * the password to, so one is synthesised on the reserved `.invalid` TLD when
+ * there is no real mailbox — see supabase/functions/admin-users/index.ts.
+ */
+const INTERNAL_EMAIL_DOMAIN =
+  process.env.INTERNAL_EMAIL_DOMAIN ?? 'parking.invalid';
 
 function usernameFor(user) {
   const raw = user.username || String(user.email || '').split('@')[0];
-  return raw.toLowerCase().trim();
+  return raw.toLowerCase().trim().replace(/[^a-z0-9._-]/g, '');
+}
+
+/** A real address if one was given, otherwise the internal form. */
+function emailFor(user, username) {
+  const supplied = String(user.email || '').toLowerCase().trim();
+  const isPlaceholder =
+    !supplied ||
+    !supplied.includes('@') ||
+    supplied.endsWith(`@${INTERNAL_EMAIL_DOMAIN}`);
+  return isPlaceholder ? `${username}@${INTERNAL_EMAIL_DOMAIN}` : supplied;
 }
 
 async function findExistingAuthUser(email) {
@@ -64,20 +94,30 @@ async function findExistingAuthUser(email) {
 }
 
 /**
- * Read the legacy accounts.
+ * Where the account list comes from.
  *
- * 0000_rename_legacy.sql renames `users` to `users_legacy`, and this script is
- * meant to run after it — but try both, so it also works if someone runs it
- * before the rename.
+ * The reset migration drops the old `users` table, so on a fresh install the
+ * source is the JSON snapshot taken beforehand. Pass `--from-file <path>`, or
+ * leave it out and the script falls back to reading a `users` table if one is
+ * still present.
  */
-async function readLegacyUsers() {
+async function readSourceUsers() {
+  const fileFlagIndex = process.argv.indexOf('--from-file');
+  if (fileFlagIndex !== -1) {
+    const path = process.argv[fileFlagIndex + 1];
+    if (!path) throw new Error('--from-file needs a path');
+    const rows = JSON.parse(readFileSync(path, 'utf8'));
+    if (!Array.isArray(rows)) throw new Error(`${path} is not a JSON array`);
+    return { source: path, users: rows };
+  }
+
   for (const table of ['users_legacy', 'users']) {
     const { data, error } = await admin
       .from(table)
       .select('id, email, name, username, role, is_active, created_at')
       .order('created_at', { ascending: true });
 
-    if (!error) return { table, users: data ?? [] };
+    if (!error) return { source: `public.${table}`, users: data ?? [] };
     // 42P01 = undefined_table; anything else is a real problem.
     if (error.code !== '42P01' && !/does not exist/i.test(error.message)) {
       throw new Error(`Could not read public.${table}: ${error.message}`);
@@ -87,27 +127,27 @@ async function readLegacyUsers() {
 }
 
 async function main() {
-  const legacy = await readLegacyUsers();
+  const source = await readSourceUsers();
 
-  if (!legacy) {
+  if (!source) {
     console.error(
-      'Found neither public.users_legacy nor public.users.\n' +
-        'Run supabase/migrations/0000_rename_legacy.sql first, or check that\n' +
-        'SUPABASE_URL points at the right project.'
+      'No account source found.\n' +
+        'Pass --from-file backup-pre-reset/users.json, or point SUPABASE_URL at\n' +
+        'a project that still has a public.users table.'
     );
     process.exit(1);
   }
 
-  const legacyUsers = legacy.users;
-  console.log(`Reading from public.${legacy.table}.`);
+  const legacyUsers = source.users;
+  console.log(`Reading accounts from ${source.source}.`);
 
   if (!legacyUsers?.length) {
-    console.log('No legacy users found. Nothing to do.');
+    console.log('No accounts in the source. Nothing to do.');
     return;
   }
 
   console.log(
-    `${legacyUsers.length} legacy user(s). Mode: ${
+    `${legacyUsers.length} account(s) to create. Mode: ${
       DRY_RUN ? 'dry run' : TEMP_PASSWORDS ? 'temporary passwords' : 'email invites'
     }\n`
   );
@@ -118,14 +158,14 @@ async function main() {
   let failed = 0;
 
   for (const user of legacyUsers) {
-    const email = String(user.email || '').toLowerCase().trim();
-    if (!email) {
-      console.warn(`  ! skipping user ${user.id}: no email`);
+    const username = usernameFor(user);
+    if (!username) {
+      console.warn(`  ! skipping ${user.name ?? user.id}: no usable username`);
       failed++;
       continue;
     }
-
-    const label = `${user.name || '(no name)'} <${email}>`;
+    const email = emailFor(user, username);
+    const label = `${user.name || '(no name)'} (${username})`;
 
     if (DRY_RUN) {
       console.log(`  would create ${label} as ${user.role || 'user'}`);
@@ -148,7 +188,7 @@ async function main() {
         });
         if (createError) throw createError;
         authUser = data.user;
-        issued.push({ email, name: user.name, password });
+        issued.push({ username, name: user.name, password });
         created++;
         console.log(`  + ${label}`);
       } else {
@@ -168,7 +208,7 @@ async function main() {
           id: authUser.id,
           email,
           name: user.name || email,
-          username: usernameFor(user),
+          username,
           role: user.role === 'admin' ? 'admin' : 'user',
           is_active: user.is_active !== false,
           created_at: user.created_at || new Date().toISOString(),
@@ -184,9 +224,9 @@ async function main() {
 
   if (issued.length) {
     const csv = [
-      'name,email,temporary_password',
+      'name,username,temporary_password',
       ...issued.map(
-        (r) => `"${(r.name || '').replace(/"/g, '""')}","${r.email}","${r.password}"`
+        (r) => `"${(r.name || '').replace(/"/g, '""')}","${r.username}","${r.password}"`
       ),
     ].join('\n');
     writeFileSync('migrated-users.csv', csv + '\n', { mode: 0o600 });
@@ -202,7 +242,7 @@ async function main() {
     `\nDone. created ${created}, skipped ${skipped}, failed ${failed}.` +
       (DRY_RUN ? ' (dry run — nothing was written)' : '')
   );
-  console.log('Next: run supabase/migrations/0002_migrate_legacy_data.sql.');
+  console.log('Next: sign in as an admin and confirm the account list.');
 }
 
 main().catch((err) => {

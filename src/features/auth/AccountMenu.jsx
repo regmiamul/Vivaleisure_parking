@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Modal from '../../components/Modal';
 import { useToast } from '../../components/toastContext';
 import { useAuth } from '../../hooks/authContext';
+import { displayEmail } from '../../lib/identity';
 import authService, {
   MIN_PASSWORD_LENGTH,
   validatePasswordStrength,
@@ -85,7 +86,9 @@ export default function AccountMenu({ user }) {
 
       {open && (
         <div className="account-dropdown" role="menu">
-          <p className="account-detail">{user.email}</p>
+          <p className="account-detail">
+            {displayEmail(user.email) ?? `@${user.username}`}
+          </p>
 
           <button
             type="button"

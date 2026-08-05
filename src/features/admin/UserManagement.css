@@ -15,3 +15,8 @@
 .users-table .badge-review {
   margin-left: 6px;
 }
+
+.label-optional {
+  font-weight: 400;
+  color: var(--ink-400);
+}

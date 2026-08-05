@@ -38,9 +38,22 @@ bypasses RLS completely.
 
 ### 1. Schema
 
-Run `supabase/migrations/0001_initial_schema.sql` in the SQL editor. It creates
-the tables, enables RLS with a policy per operation, adds the reimbursement
-functions, and creates the three storage buckets as **private**.
+```bash
+supabase link --project-ref YOUR_PROJECT_REF
+supabase db push
+```
+
+Two migrations run, in order:
+
+| File | What it does |
+| --- | --- |
+| `20260805000000_reset_legacy_schema.sql` | **Destructive.** Drops the pre-rewrite `users`, `tickets` and `reimbursements` tables. A no-op on a fresh project. |
+| `20260805000100_initial_schema.sql` | Creates the new tables, enables RLS with a policy per operation, adds the reimbursement functions, and creates the three storage buckets as **private**. |
+
+The reset step exists because several table names are reused with different
+columns. Without it, `create table if not exists` matches the old table and
+silently skips creating the new one, leaving the app pointed at columns that no
+longer mean what it thinks.
 
 ### 2. Edge Functions
 
@@ -62,59 +75,64 @@ yet. `admin-users` requires one and checks the caller is an admin.
 > `public.login_attempts` is what actually stops brute force, and it is
 > unaffected.
 
-### 3. The first admin
+### 3. Accounts
 
-Create a user in **Authentication → Users**, then insert their profile:
+**Sign-in is by username. Email is optional and never used to authenticate.**
+
+Supabase Auth needs an email to attach a password to, so accounts without a real
+mailbox get a synthetic one on the reserved `.invalid` TLD (RFC 2606, which can
+never resolve) — `jsmith@parking.invalid`. Nobody sees or types it. Override the
+domain with the `INTERNAL_EMAIL_DOMAIN` secret on the `admin-users` function.
+
+The trade-off: **there is no self-service password reset**, because there is
+nowhere to send one. An admin resets passwords from the Users screen instead.
+Add a real email to a profile if you want that person to have one on record; it
+still is not used for signing in.
+
+Accounts can be created in bulk from a JSON array of
+`{ username, name, role, is_active }` (`email` optional):
+
+```bash
+SUPABASE_URL=https://your-project.supabase.co \
+SUPABASE_SERVICE_ROLE_KEY=<service_role key> \
+node scripts/migrate-users.mjs --from-file people.json --dry-run
+```
+
+```json
+[
+  { "username": "jsmith", "name": "J Smith", "role": "user" },
+  { "username": "admin",  "name": "Admin",   "role": "admin" }
+]
+```
+
+Drop `--dry-run` to apply. Use `--temp-passwords` to generate passwords and write them to
+`migrated-users.csv` (mode 0600, gitignored) — distribute that over a channel
+you trust, then delete it. The default invite-by-email mode only works for
+accounts that have a real address and SMTP configured under
+**Authentication → Emails**.
+
+Or create one by hand — a user in **Authentication → Users**, then:
 
 ```sql
 insert into public.profiles (id, email, name, username, role)
 values (
   '<the uuid from Authentication -> Users>',
-  'admin@vivaleisure.group',
+  'admin@parking.invalid',
   'Admin',
   'admin',
   'admin'
 );
 ```
 
-A trigger refuses to demote, deactivate or delete the last active admin, so this
+A trigger refuses to demote, deactivate or delete the last active admin, so the
 account cannot lock everyone out by accident.
 
----
+### 4. Storage
 
-## Migrating an existing deployment
-
-The old version stored its own bcrypt hashes in a `users` table. Those cannot be
-imported into Supabase Auth, so everyone needs a new password once.
-
-```bash
-# 1. Schema
-#    run supabase/migrations/0001_initial_schema.sql
-
-# 2. Accounts (invites by default; --temp-passwords if SMTP isn't configured)
-SUPABASE_URL=https://your-project.supabase.co \
-SUPABASE_SERVICE_ROLE_KEY=<service_role key> \
-node scripts/migrate-users.mjs --dry-run     # check first
-node scripts/migrate-users.mjs
-
-# 3. Receipts and claims
-#    run supabase/migrations/0002_migrate_legacy_data.sql
-```
-
-Step 3 refuses to run until every legacy user has a profile, so nobody's
-receipts get orphaned. Old tables are renamed to `*_legacy` rather than dropped;
-the drop statements are commented at the bottom of the file for once you have
-verified the result.
-
-With `--temp-passwords` the script writes `migrated-users.csv` (mode 0600).
-Distribute it over a channel you trust, then delete it. It is gitignored.
-
-### Storage
-
-The legacy buckets were public and one was misspelled `eimbursement-pdfs`. The
-new schema creates correctly-named private buckets. Copy the old objects across
-with the Supabase CLI or the dashboard, then delete the old buckets — while they
-exist and are public, every receipt image is readable by anyone with the URL.
+`db push` creates the three buckets private. If you are replacing an older
+deployment, delete its buckets afterwards — the previous `ticket-images` was
+public, meaning every receipt image was readable by anyone holding the URL, and
+`eimbursement-pdfs` was a misspelling of `reimbursement-pdfs`.
 
 ---
 
@@ -130,9 +148,9 @@ src/
   utils/        OCR parsing, dates, image resizing, PDF and Excel
   offline/      IndexedDB outbox for receipts captured with no signal
 supabase/
-  migrations/   schema and data migration
+  migrations/   schema, RLS, workflow functions
   functions/    login, admin-users
-scripts/        one-off migration tooling
+scripts/        bulk account creation
 ```
 
 A few conventions worth knowing before changing anything:

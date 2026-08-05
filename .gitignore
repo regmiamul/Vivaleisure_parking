@@ -24,3 +24,6 @@ migrated-users.csv
 # Supabase CLI link state. pooler-url holds a database connection string.
 supabase/.temp/
 supabase/.branches/
+
+# Local pre-reset snapshot of the old database. Not for version control.
+backup-pre-reset/

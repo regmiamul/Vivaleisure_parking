@@ -4,7 +4,7 @@ import './Login.css';
 
 export default function Login() {
   const { login } = useAuth();
-  const [identifier, setIdentifier] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -17,7 +17,7 @@ export default function Login() {
     setError('');
     setSubmitting(true);
 
-    const result = await login(identifier, password);
+    const result = await login(username, password);
 
     if (!result.success) {
       setError(result.error || 'Could not sign in');
@@ -48,13 +48,13 @@ export default function Login() {
           )}
 
           <div className="form-group">
-            <label htmlFor="identifier">Username or email</label>
+            <label htmlFor="identifier">Username</label>
             <input
               type="text"
               id="identifier"
               name="username"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
