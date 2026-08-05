@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
         name: 'Vivaleisure Parking',
@@ -67,5 +67,12 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/setupTests.js'],
     css: false,
+    alias: {
+      // Created by vite-plugin-pwa at build time; absent under vitest.
+      'virtual:pwa-register': new URL(
+        './src/test/pwa-register-stub.js',
+        import.meta.url
+      ).pathname,
+    },
   },
 });
