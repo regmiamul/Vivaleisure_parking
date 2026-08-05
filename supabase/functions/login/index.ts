@@ -27,9 +27,30 @@ const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
   .map((o) => o.trim())
   .filter(Boolean);
 
+/**
+ * Match an origin against the allow-list.
+ *
+ * Entries are exact origins, except that a leading `*` in the hostname is a
+ * wildcard for one label — `https://*--vivaparking.netlify.app` matches the
+ * per-PR deploy previews, which get a fresh subdomain each time and would
+ * otherwise need the secret updating on every pull request. The wildcard
+ * cannot span a dot, so it stays scoped to that one site.
+ */
+function isAllowedOrigin(origin: string): boolean {
+  return ALLOWED_ORIGINS.some((pattern) => {
+    if (pattern === origin) return true;
+    if (!pattern.includes('*')) return false;
+
+    const escaped = pattern
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')  // escape regex metacharacters
+      .replace(/\\\*/g, '[^.]+');               // then re-open the wildcard
+    return new RegExp(`^${escaped}$`).test(origin);
+  });
+}
+
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowed =
-    origin && (ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin))
+    origin && (ALLOWED_ORIGINS.length === 0 || isAllowedOrigin(origin))
       ? origin
       : (ALLOWED_ORIGINS[0] ?? '');
   return {
